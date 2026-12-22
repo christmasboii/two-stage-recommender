@@ -16,7 +16,7 @@ Purchases from 2020-09-09 to 2020-09-15, rankers trained on w5, w4, w3, w2. Ever
 
 Picked: Ranker, no two-tower candidates, `slow` parameters, 604 trees, popularity over 14 days, buy-again over 56 days. Rules: copurchase days 56, rules max pairs 8, buy again days 28, popularity days 14.
 
-Candidate recall by source (share of a customer's purchases found, any rank):
+Candidate recall by source: the share of a customer's purchases found, at any rank, averaged over customers. It is measured after the cap on candidates per customer, so a source is not credited with items that the cap removed.
 
 | Source | no twotower |
 |---|---|
@@ -39,7 +39,7 @@ Ranker trials:
 
 | Step | Seconds |
 |---|---|
-| frames | 469.6 |
-| baselines | 743.0 |
-| retrieval_only | 21.3 |
-| rankers | 1556.7 |
+| frames | 410.1 |
+| baselines | 637.0 |
+| retrieval_only | 17.4 |
+| rankers | 1442.8 |

@@ -1,6 +1,6 @@
 {
   "synthetic": false,
-  "created": "2026-12-22T18:13:06+00:00",
+  "created": "2026-12-22T19:28:58+00:00",
   "week": "w1",
   "label_window": [
     "2020-09-09",
@@ -514,9 +514,9 @@
     "verbosity": -1
   },
   "timings_seconds": {
-    "frames": 469.61,
-    "baselines": 743.05,
-    "retrieval_only": 21.31,
-    "rankers": 1556.73
+    "frames": 410.15,
+    "baselines": 637.0,
+    "retrieval_only": 17.37,
+    "rankers": 1442.79
   }
 }
