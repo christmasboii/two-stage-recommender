@@ -1,6 +1,6 @@
 # Design
 
-Predict the 12 products each customer buys next week. Stage 1 retrieves about 100 candidates per
+Predict the 12 products each customer buys next week. Stage 1 retrieves about 200 candidates per
 customer; stage 2 ranks them with LightGBM. Data: H&M purchases (Kaggle), used only as the source.
 
 ## Time split (the rule everything depends on)
@@ -26,7 +26,7 @@ paired bootstrap over customers for the difference between methods.
 ## Machine limits
 
 16 GB RAM and one 8 GB GPU, both shared with other projects. Our processes must stay under about
-4 GB RAM: DuckDB `memory_limit='3GB'`, `threads=6`, spill to `data/tmp`; LightGBM `num_threads=6`;
+4 GB RAM: DuckDB `memory_limit='2GB'`, `threads=6`, spill to `data/tmp`; LightGBM `num_threads=6`;
 process customers in chunks; use int32 ids and float32. Never load all transactions into pandas.
 Development and tests use CPU and made-up data only.
 
@@ -36,7 +36,7 @@ Package `recsys` in `src/`. Python 3.12, type hints, ruff-clean (line length 100
 from a `Settings` dataclass so tests can point at a temp folder.
 
 - `config.py` `Settings(root: Path, raw_dir, db_path, artifacts_dir, reports_dir, end_date: date, seed=42,
-  n_candidates=100, threads=6, memory_limit="3GB", ...)`; `Settings.default()`; `cutoff(k) -> date`;
+  n_candidates=200, threads=6, memory_limit="2GB", ...)`; `Settings.default()`; `cutoff(k) -> date`;
   `label_window(k) -> (start, end_inclusive)`.
 - `synth.py` `write_synthetic(raw_dir, n_customers, n_articles, n_weeks, seed)`: the three CSVs with the real
   column names, null patterns and real structure (repeat buying, trends, co-purchase, age taste).

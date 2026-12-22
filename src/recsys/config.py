@@ -23,9 +23,9 @@ class Settings:
     start_date: date = date(2018, 9, 20)
     end_date: date = date(2020, 9, 22)
     seed: int = 42
-    n_candidates: int = 100
+    n_candidates: int = 200
     threads: int = 6
-    memory_limit: str = "3GB"
+    memory_limit: str = "2GB"
     # Baseline windows, in days before the cutoff.
     popularity_days: int = 7
     buy_again_days: int = 28

@@ -464,6 +464,7 @@ def step_tune(settings: Settings, opts: Options) -> dict:
             for v, (_, t) in best.items()
         },
         "negatives": opts.negatives,
+        "n_candidates": settings.n_candidates,
     }
     out = {
         **_stamp(settings),
@@ -539,6 +540,8 @@ def step_final(settings: Settings, opts: Options) -> dict:
     variants = [v for v in chosen["rankers"] if opts.twotower or v != TT]
     system = chosen["variant"] if chosen["variant"] in variants else NO_TT
     opts = replace(opts, negatives=chosen["negatives"])
+    if chosen["n_candidates"] != settings.n_candidates:
+        raise PipelineError("n_candidates changed after tuning: run `tune` again")
     tuned = _windows(settings, chosen)
     timings: dict[str, float] = {}
     if TT in variants:
