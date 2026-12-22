@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import replace
 
 import pandas as pd
@@ -89,7 +90,7 @@ def test_saved_predictions_are_full_lists_for_every_buyer(finished):
 def test_final_refuses_a_second_run(finished):
     settings, _ = finished
     before = (settings.reports_dir / "final.json").read_bytes()
-    with pytest.raises(PipelineError, match="already scored"):
+    with pytest.raises(PipelineError, match="already opened and scored"):
         pipeline.run("final", settings, options())
     assert (settings.reports_dir / "final.json").read_bytes() == before
 
@@ -154,3 +155,121 @@ def test_sample_never_replaces_an_unmarked_folder(settings, tmp_path):
     with pytest.raises(PipelineError, match="not marked"):
         pipeline.make_sample(replace(settings, root=tmp_path))
     assert (tmp_path / "keep.txt").exists()
+
+
+@pytest.fixture
+def before_final(finished, tmp_path):
+    """A copy of the finished root as it was before `final` ran."""
+    settings, _ = finished
+    root = tmp_path / "copy"
+    shutil.copytree(settings.root, root)
+    own = replace(
+        settings, root=root, db_path=root / "recsys.duckdb", artifacts_dir=root / "artifacts",
+        reports_dir=root / "reports", tmp_dir=root / "tmp",
+    )  # fmt: skip
+    (own.reports_dir / "final.json").unlink()
+    (own.reports_dir / "test_week_opened.json").unlink()
+    shutil.rmtree(own.artifacts_dir / "final")
+    return own
+
+
+def crash(*args, **kwargs):
+    raise OSError("simulated crash")
+
+
+def test_crash_after_opening_week_0_uses_it_up(before_final, monkeypatch):
+    settings = before_final
+    real = evaluate.truth
+    saved = settings.artifacts_dir / "final" / "pred_popularity.parquet"
+
+    def crash_on_week_0(con, settings, k):
+        if k == 0:
+            assert saved.exists()  # predictions come first
+            assert load(settings, "test_week_opened.json")["run"] == 1
+            crash()
+        return real(con, settings, k)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluate, "truth", crash_on_week_0)
+        with pytest.raises(OSError, match="simulated"):
+            pipeline.step_final(settings, options())
+    assert not (settings.reports_dir / "final.json").exists()
+    with pytest.raises(PipelineError, match="did not finish"):
+        pipeline.step_final(settings, options())
+    text = pipeline.step_report(settings, options()).read_text(encoding="utf-8")
+    assert "opened 1 time(s), but no run finished" in text
+
+    assert pipeline.step_final(settings, options(force=True))["run"] == 2
+    text = pipeline.step_report(settings, options()).read_text(encoding="utf-8")
+    assert "opened 2 times" in text and "from run 2" in text
+
+    # A forced third run that crashes still counts, although final.json is from run 2.
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluate, "truth", crash_on_week_0_again(real))
+        with pytest.raises(OSError, match="simulated"):
+            pipeline.step_final(settings, options(force=True))
+    assert load(settings, "final.json")["run"] == 2
+    assert load(settings, "final_run2.json")["run"] == 2
+    text = pipeline.step_report(settings, options()).read_text(encoding="utf-8")
+    assert "opened 3 times" in text and "from run 2" in text
+
+
+def crash_on_week_0_again(real):
+    return lambda con, settings, k: crash() if k == 0 else real(con, settings, k)
+
+
+def test_crash_before_opening_week_0_does_not_use_it_up(before_final, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(pipeline, "predict", crash)
+        with pytest.raises(OSError, match="simulated"):
+            pipeline.step_final(before_final, options())
+    assert not (before_final.reports_dir / "test_week_opened.json").exists()
+    out = pipeline.step_final(before_final, options())
+    assert out["run"] == 1
+    text = pipeline.step_report(before_final, options()).read_text(encoding="utf-8")
+    assert "opened" not in text
+
+
+@pytest.mark.parametrize("module", ["candidates", "features", "ranker"])
+def test_frames_follow_the_code(finished, monkeypatch, module):
+    settings, _ = finished
+    before = pipeline._frame_key(settings, options(), 1, NO_TT, "x")
+    real = pipeline._source
+    changed = getattr(pipeline, module)
+    monkeypatch.setattr(
+        pipeline, "_source", lambda m: real(m) + ("# edited" if m is changed else "")
+    )
+    assert pipeline._frame_key(settings, options(), 1, NO_TT, "x") != before
+
+
+def test_checkpoints_must_match_their_note(before_final, monkeypatch):
+    settings = before_final
+    with data.connect(settings) as con:
+        key = pipeline.data_fingerprint(con)
+    weeks = (3, 2, 1, 0)
+    pipeline.check_towers(settings, options(), weeks, key)
+
+    def refused(reason: str, opts=None, data_key: str = key) -> None:
+        with pytest.raises(PipelineError, match=reason):
+            pipeline.check_towers(settings, opts or options(), weeks, data_key)
+
+    refused("different data", data_key="other")
+    other = replace(options(), tower=TwoTowerConfig(epochs=2, dim=16))
+    refused("different config", other)
+    real = pipeline._source
+    with monkeypatch.context() as patch:
+        patch.setattr(pipeline, "_source", lambda module: real(module) + "# edited")
+        refused("different code")
+
+    note = checkpoint_path(settings, 1).with_suffix(".json")
+    kept = json.loads(note.read_text(encoding="utf-8"))
+    assert kept["seconds"] > 0 and kept["peak_gpu_gb"] is None
+    note.write_text(json.dumps(kept | {"checkpoint": "0"}), encoding="utf-8")
+    refused("not the file in its note")
+    note.unlink()
+    refused("no note")
+    for step in (pipeline.step_tune, pipeline.step_final):
+        with pytest.raises(PipelineError, match="no note"):
+            step(settings, options())
+    assert pipeline.step_retrieval(settings, options(), weeks) == [1]
+    pipeline.check_towers(settings, options(), weeks, key)

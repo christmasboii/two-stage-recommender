@@ -16,12 +16,13 @@ SELECT
     c.feat_row,
     cu.* EXCLUDE (cid),
     i.* EXCLUDE (aid),
-    a.product_type_no,
-    a.department_no,
-    a.section_no,
-    a.colour_group_code,
-    a.garment_group_no,
-    a.index_group_no,
+    -- The source writes "unknown" as -1; as a category that is null.
+    CASE WHEN a.product_type_no >= 0 THEN a.product_type_no END AS product_type_no,
+    CASE WHEN a.department_no >= 0 THEN a.department_no END AS department_no,
+    CASE WHEN a.section_no >= 0 THEN a.section_no END AS section_no,
+    CASE WHEN a.colour_group_code >= 0 THEN a.colour_group_code END AS colour_group_code,
+    CASE WHEN a.garment_group_no >= 0 THEN a.garment_group_no END AS garment_group_no,
+    CASE WHEN a.index_group_no >= 0 THEN a.index_group_no END AS index_group_no,
     -- Counts and shares are 0 when the customer has history that does not include this item or
     -- attribute, and null when the customer has no history at all.
     CASE WHEN total.n IS NOT NULL THEN coalesce(item.n, 0) END AS pair_times_bought,

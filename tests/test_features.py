@@ -125,3 +125,12 @@ def test_rejects_unknown_articles(con, settings):
     cands.loc[0, "aid"] = 10**6
     with pytest.raises(ValueError, match="unknown"):
         add_features(con, settings, K, cands)
+
+
+def test_negative_category_codes_become_null(fresh_db):
+    con, settings = fresh_db()
+    con.execute("UPDATE articles SET product_type_no = -1, colour_group_code = -1 WHERE aid = 0")
+    cands = frame(con).drop_duplicates("cid").assign(aid=np.int32(0))
+    out = add_features(con, settings, K, cands)
+    assert out[["product_type_no", "colour_group_code"]].isna().all().all()
+    assert out["department_no"].notna().all()

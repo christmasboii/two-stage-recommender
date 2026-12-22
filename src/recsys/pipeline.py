@@ -4,7 +4,8 @@
 
 Every step can be stopped and started again: finished checkpoints, frame files and tuning trials are
 reused when nothing they depend on has changed. `final` is the only step that reads the purchases of
-week 0, and it refuses to run a second time without --force.
+week 0. It records the opening in reports/test_week_opened.json just before it reads them, and
+refuses to run again without --force, even if it crashed after that point.
 
 `--sample` uses made-up data in its own root (`data/sample`), and with no step named it wipes that
 root and runs everything. A marker file in the root makes every output say it is synthetic.
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import os
 import shutil
@@ -25,13 +27,14 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import ModuleType
 from typing import TYPE_CHECKING
 
 import duckdb
 import numpy as np
 import pandas as pd
 
-from recsys import baselines, data, evaluate
+from recsys import baselines, candidates, data, evaluate, features, ranker
 from recsys.candidates import SOURCES, CandidateParams, generate
 from recsys.config import Settings
 from recsys.features import FEATURES, TWO_TOWER_FEATURES, add_features
@@ -73,7 +76,7 @@ class PipelineError(RuntimeError):
 @dataclass
 class Options:
     device: str = "cpu"
-    min_free_gb: float = 4.0
+    min_free_gb: float = 2.5
     twotower: bool = True
     chunk: int = 10_000
     negatives: int = 30
@@ -116,6 +119,11 @@ def _write_parquet(frame: pd.DataFrame, path: Path) -> None:
     tmp = path.with_suffix(".tmp")
     frame.to_parquet(tmp, index=False)
     os.replace(tmp, path)
+
+
+def _source(module: ModuleType) -> str:
+    """A module's code. It is part of cache keys, so results of older code are never reused."""
+    return Path(module.__file__).read_text(encoding="utf-8")
 
 
 def _digest(value: object) -> str:
@@ -216,28 +224,78 @@ def week_frame(
     return add_features(con, settings, k, cands)
 
 
-def load_tower(settings: Settings, k: int, opts: Options) -> TwoTower:
+def _tower_note(settings: Settings, k: int) -> Path:
     from recsys import twotower
 
-    if not twotower.checkpoint_path(settings, k).exists():
-        raise PipelineError(
-            f"no two-tower checkpoint for week {k}: run `retrieval` first, or use --no-twotower"
-        )
+    return twotower.checkpoint_path(settings, k).with_suffix(".json")
+
+
+def _tower_identity(settings: Settings, opts: Options, data_key: str) -> dict:
+    """What a checkpoint must have been made from to be used: data, configuration and code."""
+    from recsys import twotower
+
+    config = opts.tower or twotower.TwoTowerConfig()
+    if config.seed is None:
+        config = replace(config, seed=settings.seed)
+    # Through JSON, so that it compares equal to what a note holds.
+    made_from = {"data": data_key, "config": asdict(config), "code": _digest(_source(twotower))}
+    return json.loads(json.dumps(made_from))
+
+
+def _file_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _tower_problem(settings: Settings, opts: Options, k: int, data_key: str) -> str | None:
+    """Why week k's checkpoint cannot be used, or None. One without a note is not trusted."""
+    from recsys import twotower
+
+    path = twotower.checkpoint_path(settings, k)
+    if not path.exists():
+        return "missing"
+    note = read_json(_tower_note(settings, k))
+    if note is None:
+        return "has no note saying how it was made"
+    for name, value in _tower_identity(settings, opts, data_key).items():
+        if note.get(name) != value:
+            return f"was made from different {name}"
+    return None if note.get("checkpoint") == _file_hash(path) else "is not the file in its note"
+
+
+def check_towers(settings: Settings, opts: Options, weeks: Sequence[int], data_key: str) -> None:
+    for k in weeks:
+        if problem := _tower_problem(settings, opts, k, data_key):
+            raise PipelineError(
+                f"two-tower checkpoint for week {k}: {problem}. Run `retrieval` first, or use "
+                "--no-twotower"
+            )
+
+
+def load_tower(settings: Settings, k: int, opts: Options, data_key: str) -> TwoTower:
+    from recsys import twotower
+
+    check_towers(settings, opts, [k], data_key)
     return twotower.load(settings, k, device=opts.device)
 
 
 def _frame_key(settings: Settings, opts: Options, k: int, variant: str, data_key: str) -> str:
-    """Changes whenever anything that shapes the frames changes."""
+    """Changes whenever anything that shapes the frames changes, the code included.
+
+    Frames do not use `baselines`: the co-purchase table they read is built in `candidates`.
+    """
     model = None
     if variant == TT:
         from recsys import twotower
 
         path = twotower.checkpoint_path(settings, k)
-        model = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else "missing"
+        model = [_file_hash(path) if path.exists() else "missing", _source(twotower)]
+    code = [_source(module) for module in (candidates, features, ranker)]
+    code += [inspect.getsource(function) for function in (week_frame, build_frames)]
     sql = [p.read_text(encoding="utf-8") for p in sorted(settings.sql_dir.glob("feat_*.sql"))]
+    window = [str(day) for day in settings.label_window(k)]
     return _digest(
-        [data_key, k, variant, model, sql, FEATURES, asdict(CandidateParams()), opts.chunk]
-        + [opts.negatives, settings.seed, settings.n_candidates]
+        [data_key, k, window, variant, model, code, sql, FEATURES, asdict(CandidateParams())]
+        + [opts.chunk, opts.negatives, settings.seed, settings.n_candidates]
     )
 
 
@@ -277,7 +335,7 @@ def build_frames(
     if not todo:
         return
     truth = evaluate.truth(con, settings, k).assign(label=np.int8(1))
-    tower = load_tower(settings, k, opts) if variant == TT else None
+    tower = load_tower(settings, k, opts, data_key) if variant == TT else None
     for i in todo:
         part = cids[starts[i] : starts[i] + opts.chunk]
         frame = week_frame(con, settings, k, part, tower)
@@ -318,25 +376,34 @@ def step_retrieval(
     with _open(settings) as con:
         data_key = data_fingerprint(con)
 
-        def note(k: int) -> Path:
-            return twotower.checkpoint_path(settings, k).with_suffix(".json")
-
-        def done(k: int) -> bool:
-            if not twotower.checkpoint_path(settings, k).exists():
-                return False
-            # A checkpoint made without this pipeline has no note and is trusted.
-            return (read_json(note(k)) or {}).get("data", data_key) == data_key
-
-        todo = [k for k in weeks if opts.force or not done(k)]
+        problems = {k: _tower_problem(settings, opts, k, data_key) for k in weeks}
+        todo = [k for k in weeks if opts.force or problems[k]]
         opts.log(f"retrieval: training {todo or 'nothing'}, reusing {sorted(set(weeks) - {*todo})}")
+        for k in todo:
+            if problems[k] not in (None, "missing"):
+                opts.log(f"retrieval: the old checkpoint for w{k} {problems[k]}")
         if todo:
             check_device(opts)
+        on_gpu = opts.device.startswith("cuda")
         for k in todo:
+            _tower_note(settings, k).unlink(missing_ok=True)
+            if on_gpu:
+                twotower.torch.cuda.reset_peak_memory_stats(opts.device)
             began = time.perf_counter()
             twotower.train(con, settings, k, device=opts.device, config=opts.tower)
             seconds = round(time.perf_counter() - began, 2)
-            info = {"data": data_key, "seconds": seconds, "device": opts.device}
-            write_json(note(k), {**info, **_stamp(settings)})
+            peak = twotower.torch.cuda.max_memory_allocated(opts.device) if on_gpu else None
+            peak_gb = None if peak is None else round(peak / 1024**3, 3)
+            info = {
+                **_tower_identity(settings, opts, data_key),
+                "checkpoint": _file_hash(twotower.checkpoint_path(settings, k)),
+                "seconds": seconds,
+                "device": opts.device,
+                "peak_gpu_gb": peak_gb,
+            }
+            write_json(_tower_note(settings, k), {**info, **_stamp(settings)})
+            memory = "" if peak_gb is None else f", peak GPU memory {peak_gb} GB"
+            opts.log(f"retrieval: w{k} trained in {seconds}s{memory}")
     return todo
 
 
@@ -369,6 +436,16 @@ def _candidate_recall(files: list[Path], truth: pd.DataFrame) -> dict:
     return {name: float(value / truth["cid"].nunique()) for name, value in total.items()}
 
 
+def _total_recall(files: list[Path], truth: pd.DataFrame) -> float:
+    """Candidate recall from (cid, aid) files, one chunk of customers in memory at a time."""
+    total = 0.0
+    for path in files:
+        frame = pd.read_parquet(path, columns=["cid", "aid"])
+        part = truth[truth["cid"].isin(frame["cid"].unique())]
+        total += recall_per_customer(frame, part, None).sum()
+    return float(total / truth["cid"].nunique())
+
+
 def step_tune(settings: Settings, opts: Options) -> dict:
     """Compare everything on week 1, trained on weeks 2 to 5, and pick the settings."""
     timings: dict[str, float] = {}
@@ -377,6 +454,8 @@ def step_tune(settings: Settings, opts: Options) -> dict:
         check_device(opts)
     with _open(settings) as con:
         data_key = data_fingerprint(con)
+        if opts.twotower:
+            check_towers(settings, opts, (*TUNE_TRAIN_WEEKS, VALID_WEEK), data_key)
         with _timed(timings, "frames", opts):
             for variant in variants:
                 for k in (*TUNE_TRAIN_WEEKS, VALID_WEEK):
@@ -500,6 +579,7 @@ def _trial(
     frames = [read_json(_frames_dir(settings, variant, k) / "meta.json")["key"] for k in weeks]
     key = _digest(
         [frames, params, DEFAULT_PARAMS, opts.max_rounds, opts.early_stopping, fallback]
+        + [_source(ranker), variant_features(variant)]
     )
     if (read_json(folder / "meta.json") or {}).get("key") == key:
         return Ranker.load(folder), pd.read_parquet(folder / "pred.parquet")
@@ -524,14 +604,25 @@ def _trial(
     return model, pred
 
 
+def _opened_path(settings: Settings) -> Path:
+    return settings.reports_dir / "test_week_opened.json"
+
+
+def times_opened(settings: Settings) -> int:
+    """How often week 0's purchases were read, runs that crashed afterwards included."""
+    notes = (read_json(_opened_path(settings)), read_json(settings.reports_dir / "final.json"))
+    return max(note.get("run", 1) if note else 0 for note in notes)
+
+
 def step_final(settings: Settings, opts: Options) -> dict:
     """Refit on weeks 1 to 5 with the tuned settings and score week 0, once."""
     path = settings.reports_dir / "final.json"
-    earlier = read_json(path)
-    if earlier and not opts.force:
+    earlier_runs = times_opened(settings)
+    if earlier_runs and not opts.force:
+        scored = "and scored" if path.exists() else "by a run that did not finish"
         raise PipelineError(
-            f"week 0 was already scored on {earlier['created']} ({path}). It is the test week, "
-            "so it is scored once. --force repeats it and records that it was repeated"
+            f"week 0 was already opened {scored} (see {settings.reports_dir}). It is the test "
+            "week, so it is scored once. --force repeats it and records that it was repeated"
         )
     tuning = read_json(settings.reports_dir / "tuning.json")
     if tuning is None:
@@ -551,6 +642,8 @@ def step_final(settings: Settings, opts: Options) -> dict:
         data_key = data_fingerprint(con)
         if data_key != tuning["data"]:
             raise PipelineError("the data changed after tuning: run `tune` again")
+        if TT in variants:
+            check_towers(settings, opts, (*FINAL_TRAIN_WEEKS, TEST_WEEK), data_key)
         with _timed(timings, "frames", opts):
             for variant in variants:
                 for k in FINAL_TRAIN_WEEKS:
@@ -570,11 +663,13 @@ def step_final(settings: Settings, opts: Options) -> dict:
             )
             models[variant].save(settings.artifacts_dir / "ranker_final" / variant)
 
-    # Every prediction is made before any week-0 purchase is read. Up to here week 0 has only
-    # said whom to score.
+    # Every prediction is on disk before any week-0 purchase is read. Until then week 0 only says
+    # whom to score.
     k = TEST_WEEK
     preds: dict[str, list[pd.DataFrame]] = {}
-    cand_keys: dict[str, list[pd.DataFrame]] = {v: [] for v in variants}
+    cand_files: dict[str, list[Path]] = {v: [] for v in variants}
+    folder = settings.artifacts_dir / "final"
+    folder.mkdir(parents=True, exist_ok=True)
     with _open(settings) as con:
         cids = buyers(con, settings, k)
         fallback = _popular(con, tuned, k)
@@ -585,11 +680,13 @@ def step_final(settings: Settings, opts: Options) -> dict:
             preds["rules"] = [baselines.rules(con, rules, k, cids)]
         for variant in variants:
             with _timed(timings, f"predict_{variant}", opts):
-                tower = load_tower(settings, k, opts) if variant == TT else None
+                tower = load_tower(settings, k, opts, data_key) if variant == TT else None
                 for at in range(0, len(cids), opts.chunk):
                     part = cids[at : at + opts.chunk]
                     frame = week_frame(con, settings, k, part, tower)
-                    cand_keys[variant].append(frame[["cid", "aid"]])
+                    file = folder / f"candidates_{variant}_{at // opts.chunk:04d}.parquet"
+                    _write_parquet(frame[["cid", "aid"]], file)
+                    cand_files[variant].append(file)
                     made = {f"ranker_{variant}": predict(models[variant], frame, fallback, part)}
                     if variant == variants[-1]:
                         made["retrieval_order"] = _order_pred(frame, "cand_order", fallback, part)
@@ -598,17 +695,25 @@ def step_final(settings: Settings, opts: Options) -> dict:
                     for name, pred in made.items():
                         preds.setdefault(name, []).append(pred)
 
+        ready: dict[str, pd.DataFrame] = {}
+        for name, parts in preds.items():
+            ready[name] = pd.concat(parts, ignore_index=True)
+            _write_parquet(ready[name], folder / f"pred_{name}.parquet")
+        old = read_json(path)
+        if old:
+            shutil.copyfile(path, path.with_name(f"final_run{old.get('run', 1)}.json"))
+
+        run_number = earlier_runs + 1
         with _timed(timings, "score", opts):
+            # From here on the test week counts as used, whatever happens next.
+            write_json(_opened_path(settings), {"run": run_number, **_stamp(settings)})
             truth = evaluate.truth(con, settings, k)
             warm = evaluate.warm_cids(con, settings, k)
             n_articles = _n_articles(con)
-            results = {}
-            folder = settings.artifacts_dir / "final"
-            folder.mkdir(parents=True, exist_ok=True)
-            for name, parts in preds.items():
-                pred = pd.concat(parts, ignore_index=True)
-                _write_parquet(pred, folder / f"pred_{name}.parquet")
-                results[name] = evaluate.score(pred, truth, warm=warm, n_articles=n_articles)
+            results = {
+                name: evaluate.score(pred, truth, warm=warm, n_articles=n_articles)
+                for name, pred in ready.items()
+            }
             full = f"ranker_{system}"
             differences = {
                 name: paired_bootstrap(
@@ -617,16 +722,13 @@ def step_final(settings: Settings, opts: Options) -> dict:
                 for name, result in results.items()
                 if name != full
             }
-            recall = {
-                v: float(recall_per_customer(pd.concat(keys), truth, None).mean())
-                for v, keys in cand_keys.items()
-            }
+            recall = {v: _total_recall(files, truth) for v, files in cand_files.items()}
     out = {
         **_stamp(settings),
         "week": "w0",
         "label_window": [str(d) for d in settings.label_window(k)],
         "train_weeks": [f"w{w}" for w in FINAL_TRAIN_WEEKS],
-        "run": (earlier or {}).get("run", 0) + 1,
+        "run": run_number,
         "data": data_key,
         "selected": chosen,
         "full_system": full,
@@ -637,8 +739,6 @@ def step_final(settings: Settings, opts: Options) -> dict:
         "passed": all(differences[b]["ci_low"] > 0 for b in ("popularity", "buy_again")),
         "timings_seconds": timings,
     }
-    if earlier:
-        shutil.copyfile(path, path.with_name(f"final_run{earlier.get('run', 1)}.json"))
     write_json(
         settings.artifacts_dir / "serving.json",
         {
@@ -706,7 +806,9 @@ def _tuning_section(t: dict) -> list[str]:
         + ", ".join(f"{name.replace('_', ' ')} {value}" for name, value in s["rules"].items())
         + ".",
         "",
-        "Candidate recall by source (share of a customer's purchases found, any rank):",
+        "Candidate recall by source: the share of a customer's purchases found, at any rank, "
+        "averaged over customers. It is measured after the cap on candidates per customer, so a "
+        "source is not credited with items that the cap removed.",
         "",
     ]
     recall = t["candidate_recall"]
@@ -729,7 +831,7 @@ def _tuning_section(t: dict) -> list[str]:
     return [*lines, *_timing_table(t["timings_seconds"])]
 
 
-def _final_section(f: dict) -> list[str]:
+def _final_section(f: dict, opened: int) -> list[str]:
     full = f["methods"][f["full_system"]]
     verdict = "met" if f["passed"] else "NOT met"
     lines = [
@@ -741,8 +843,12 @@ def _final_section(f: dict) -> list[str]:
         f"{', '.join(f['train_weeks'])}.",
         "",
     ]
-    if f["run"] > 1:
-        lines += [f"**This is run {f['run']} on the test week, not the first.**", ""]
+    if opened > 1:
+        lines += [
+            f"**The test week was opened {opened} times. These scores are from run {f['run']}, so "
+            "they are not a clean single test.**",
+            "",
+        ]
     lines += _method_table(f["methods"])
     rows = [
         [NAMES.get(name, name), f"{d['diff']:+.5f}", f"[{d['ci_low']:+.5f}, {d['ci_high']:+.5f}]"]
@@ -772,8 +878,14 @@ def step_report(settings: Settings, opts: Options) -> Path:
     lines = ["# Results", ""]
     if any(r and r["synthetic"] for r in (tuning, final)):
         lines += [f"> **{SYNTHETIC_NOTE}**", ""]
+    opened = times_opened(settings)
     if final:
-        lines += _final_section(final)
+        lines += _final_section(final, opened)
+    elif opened:
+        lines += [
+            f"**The test week was opened {opened} time(s), but no run finished scoring it.**",
+            "",
+        ]
     else:
         lines += ["The test week has not been scored yet.", ""]
     if tuning:
@@ -843,7 +955,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--sample", action="store_true", help="made-up data in its own root")
     p.add_argument("--no-twotower", action="store_true", help="leave the two-tower out everywhere")
     p.add_argument("--device", default="cpu", help="cpu or cuda, for the two-tower only")
-    p.add_argument("--min-free-gb", type=float, default=4.0, help="free GPU memory needed for cuda")
+    p.add_argument("--min-free-gb", type=float, default=2.5, help="free GPU memory needed for cuda")
     p.add_argument("--weeks", type=int, nargs="+", help="retrieval: only these weeks")
     p.add_argument("--chunk", type=int, default=10_000, help="customers handled at a time")
     p.add_argument("--negatives", type=int, default=30, help="training negatives per customer")

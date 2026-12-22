@@ -19,3 +19,5 @@ Mistakes found while building, and the fix for each.
 - Caches: put a fingerprint of the data in the cache key, or a rebuilt database silently reuses old results and can hide a leak.
 - Leakage tests: also change a row the day before the cutoff and require a difference, or the test can pass without testing anything.
 - Parallel agents share one scratchpad. Two builders both used `scale\` and one deleted it under the other. Use a uniquely named subfolder.
+- Scored-once guard: it was first written after scoring, so a crash in between would have left the test week scored with no record. `final` now writes `reports/test_week_opened.json` before it reads the test week.
+- Cache keys: the frame cache first covered SQL files but not the queries inside Python modules, so a code edit would have silently reused old frames. The keys now include the source of those modules.
