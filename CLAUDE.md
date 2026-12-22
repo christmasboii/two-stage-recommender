@@ -1,0 +1,21 @@
+# Two-stage recommendation system
+
+Read `DESIGN.md` before changing code. It holds the time split and the module contracts.
+
+- Python: `.venv\Scripts\python.exe`. Tests: `.venv\Scripts\python.exe -m pytest -q`. Lint: `.venv\Scripts\python.exe -m ruff check .`
+- Call the project "Two-stage recommendation system". Mention H&M only as the data source.
+- Never commit raw data, derived per-customer data, models or keys. The dataset is for non-commercial and academic use.
+- Only measured numbers go in the README. The test week (w0) is scored once, by `pipeline final`.
+- The GPU is shared with other projects. Check `nvidia-smi` and running Python processes first, and never stop another project's job.
+- Leave `C:\ML\aero-surrogate` and `C:\ML\ledgerlens` alone.
+
+## Lessons
+
+Mistakes found while building, and the fix for each.
+- DuckDB 2: `fetchone()` leaves the result open and a later `con.register(...)` on that connection raises `ResourceInUseException`. Use `fetchall()[0]`. Temp tables are not visible from `con.cursor()`.
+- Windows: a DuckDB file that is open for writing cannot be copied or opened by another process. Open read-only, or snapshot before connecting.
+- LightGBM: `Dataset.create_valid()` drops feature names and then fails on named categorical features. Build the validation set with `lgb.Dataset(..., reference=train, feature_name=..., categorical_feature=...)`.
+- PyTorch: with a fixed seed, multi-threaded CPU training still differed in the last digits, because backward through `tensor[index]` adds rows in thread order. `index_select` made runs identical.
+- Caches: put a fingerprint of the data in the cache key, or a rebuilt database silently reuses old results and can hide a leak.
+- Leakage tests: also change a row the day before the cutoff and require a difference, or the test can pass without testing anything.
+- Parallel agents share one scratchpad. Two builders both used `scale\` and one deleted it under the other. Use a uniquely named subfolder.

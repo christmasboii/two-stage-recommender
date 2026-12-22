@@ -1,0 +1,156 @@
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+
+import pandas as pd
+import pytest
+
+from recsys import data, evaluate, pipeline
+from recsys.pipeline import NO_TT, TT, Options, PipelineError
+from recsys.twotower import TwoTowerConfig, checkpoint_path
+
+GRID = {"a": {"num_leaves": 7, "min_data_in_leaf": 10}}
+
+
+def options(log=None, **changes) -> Options:
+    tower = TwoTowerConfig(epochs=1, batch_size=256, dim=16, attr_dim=4, hidden=16)
+    return Options(
+        chunk=150, negatives=10, max_rounds=30, early_stopping=5, bootstrap=100, grid=GRID,
+        tower=tower, log=log or (lambda text: None), **changes,
+    )  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def finished(settings, tmp_path_factory):
+    """Every step run once on a private root, with the week-0 truth reads counted."""
+    root = tmp_path_factory.mktemp("pipeline")
+    own = replace(
+        settings, root=root, db_path=root / "recsys.duckdb", artifacts_dir=root / "artifacts",
+        reports_dir=root / "reports", tmp_dir=root / "tmp", n_candidates=40,
+    )  # fmt: skip
+    own.db_path.write_bytes((settings.root / "snapshot.duckdb").read_bytes())
+    (root / pipeline.SYNTHETIC_MARKER).write_text("made up")
+    asked: list[tuple[str, int]] = []
+    real, step = evaluate.truth, ""
+
+    def counted(con, settings, k):
+        asked.append((step, k))
+        return real(con, settings, k)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(evaluate, "truth", counted)
+        # Fewer training weeks, for speed. The patch lasts for the module, so reruns match.
+        patch.setattr(pipeline, "TUNE_TRAIN_WEEKS", (3, 2))
+        patch.setattr(pipeline, "FINAL_TRAIN_WEEKS", (3, 2, 1))
+        for step in ("retrieval", "tune", "final", "report"):  # noqa: B007
+            pipeline.run(step, own, options(), weeks=(3, 2, 1, 0))
+        yield own, asked
+
+
+def load(settings, name: str) -> dict:
+    return json.loads((settings.reports_dir / name).read_text(encoding="utf-8"))
+
+
+def test_week_0_is_read_once_and_only_by_final(finished):
+    _, asked = finished
+    assert [step for step, k in asked if k == 0] == ["final"]
+
+
+def test_reports_are_complete_and_labelled(finished):
+    settings, _ = finished
+    tuning, final = load(settings, "tuning.json"), load(settings, "final.json")
+    assert tuning["synthetic"] and final["synthetic"]
+    assert tuning["methods"]["rules"]["map"] == max(t["map"] for t in tuning["rules_trials"])
+    assert {t["variant"] for t in tuning["trials"]} == {NO_TT, TT}
+    assert set(final["methods"]) == {
+        "popularity", "buy_again", "rules", "retrieval_order", "twotower_order",
+        "ranker_no_twotower", "ranker_twotower",
+    }  # fmt: skip
+    assert set(final["full_system_minus"]) == set(final["methods"]) - {final["full_system"]}
+    full = final["methods"][final["full_system"]]
+    assert full["map"] > final["methods"]["popularity"]["map"]
+    assert full["warm"]["n_customers"] + full["cold"]["n_customers"] == final["n_customers"]
+    assert 0 < full["recall"] <= final["candidate_recall"][final["selected"]["variant"]] <= 1
+    text = (settings.reports_dir / "results.md").read_text(encoding="utf-8")
+    assert "SYNTHETIC DATA" in text and "Test week (w0)" in text
+
+
+def test_saved_predictions_are_full_lists_for_every_buyer(finished):
+    settings, _ = finished
+    final = load(settings, "final.json")
+    for name in final["methods"]:
+        pred = pd.read_parquet(settings.artifacts_dir / "final" / f"pred_{name}.parquet")
+        assert pred["cid"].nunique() == final["n_customers"]
+        assert (pred.groupby("cid").size() == 12).all()
+        assert not pred.duplicated(["cid", "aid"]).any()
+
+
+def test_final_refuses_a_second_run(finished):
+    settings, _ = finished
+    before = (settings.reports_dir / "final.json").read_bytes()
+    with pytest.raises(PipelineError, match="already scored"):
+        pipeline.run("final", settings, options())
+    assert (settings.reports_dir / "final.json").read_bytes() == before
+
+
+def test_finished_work_is_reused(finished):
+    settings, _ = finished
+    lines: list[str] = []
+    checkpoint = checkpoint_path(settings, 3).stat().st_mtime_ns
+    before = load(settings, "tuning.json")
+    pipeline.run("retrieval", settings, options(lines.append), weeks=(3, 2, 1, 0))
+    pipeline.run("tune", settings, options(lines.append))
+    assert checkpoint_path(settings, 3).stat().st_mtime_ns == checkpoint
+    assert not [line for line in lines if line.startswith(("frames ", "ranker:"))]
+    assert load(settings, "tuning.json")["methods"] == before["methods"]
+
+
+def test_frames_follow_the_data(finished):
+    """Changing week 1's purchases must rebuild its frames, not reuse the old labels."""
+    settings, _ = finished
+    with data.connect(settings) as con:
+        old = pipeline.data_fingerprint(con)
+        key = pipeline._frame_key(settings, options(), 1, NO_TT, old)
+        con.execute("BEGIN")
+        con.execute("DELETE FROM tx WHERE t_dat = ?", [settings.cutoff(1)])
+        new = pipeline.data_fingerprint(con)
+        con.execute("ROLLBACK")
+    assert new != old
+    assert pipeline._frame_key(settings, options(), 1, NO_TT, new) != key
+
+
+def test_without_two_tower(fresh_db, monkeypatch):
+    con, settings = fresh_db()
+    con.close()
+    settings = replace(settings, n_candidates=40)
+    monkeypatch.setattr(pipeline, "TUNE_TRAIN_WEEKS", (2,))
+    monkeypatch.setattr(pipeline, "FINAL_TRAIN_WEEKS", (2, 1))
+    for step in ("retrieval", "tune", "final", "report"):
+        pipeline.run(step, settings, options(twotower=False))
+    final = load(settings, "final.json")
+    assert final["full_system"] == "ranker_no_twotower"
+    assert not [m for m in final["methods"] if m.endswith("_twotower") and "no_" not in m]
+    assert not list(settings.artifacts_dir.glob("twotower*"))
+    assert not final["synthetic"]
+
+
+def test_training_frames_never_use_week_0(finished):
+    settings, _ = finished
+    with data.connect(settings) as con, pytest.raises(PipelineError, match="week 0"):
+        pipeline.build_frames(con, settings, options(), 0, NO_TT, "x")
+
+
+@pytest.mark.parametrize(("free", "message"), [(1.5, "1.5 GB free"), (None, "nvidia-smi")])
+def test_cuda_needs_free_memory(finished, monkeypatch, free, message):
+    monkeypatch.setattr(pipeline, "gpu_free_gb", lambda: free)
+    with pytest.raises(PipelineError, match=message):
+        pipeline.check_device(Options(device="cuda"))
+    pipeline.check_device(Options(device="cpu"))
+
+
+def test_sample_never_replaces_an_unmarked_folder(settings, tmp_path):
+    (tmp_path / "keep.txt").write_text("mine")
+    with pytest.raises(PipelineError, match="not marked"):
+        pipeline.make_sample(replace(settings, root=tmp_path))
+    assert (tmp_path / "keep.txt").exists()

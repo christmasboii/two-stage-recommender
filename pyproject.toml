@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "two-stage-recommender"
+version = "0.1.0"
+description = "Two-stage recommendation system: candidate retrieval followed by a learned ranker"
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb", "lightgbm", "numpy", "pandas", "pyarrow", "scikit-learn", "torch",
+]
+
+[project.optional-dependencies]
+app = ["fastapi", "uvicorn", "streamlit"]
+dev = ["pytest", "ruff", "httpx"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

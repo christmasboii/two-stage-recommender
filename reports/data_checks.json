@@ -1,0 +1,154 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "customers_rows_match_csv",
+      "ok": true,
+      "value": 1371980,
+      "expected": 1371980
+    },
+    {
+      "name": "customers_null_ids",
+      "ok": true,
+      "value": 0,
+      "expected": 0
+    },
+    {
+      "name": "customers_duplicate_ids",
+      "ok": true,
+      "value": 0,
+      "expected": 0
+    },
+    {
+      "name": "customers_cid_dense",
+      "ok": true,
+      "value": [
+        0,
+        1371979
+      ],
+      "expected": [
+        0,
+        1371979
+      ]
+    },
+    {
+      "name": "articles_rows_match_csv",
+      "ok": true,
+      "value": 105542,
+      "expected": 105542
+    },
+    {
+      "name": "articles_null_ids",
+      "ok": true,
+      "value": 0,
+      "expected": 0
+    },
+    {
+      "name": "articles_duplicate_ids",
+      "ok": true,
+      "value": 0,
+      "expected": 0
+    },
+    {
+      "name": "articles_aid_dense",
+      "ok": true,
+      "value": [
+        0,
+        105541
+      ],
+      "expected": [
+        0,
+        105541
+      ]
+    },
+    {
+      "name": "articles_leading_zero_kept",
+      "ok": true,
+      "value": 0,
+      "expected": 0
+    },
+    {
+      "name": "tx_rows_kept_through_joins",
+      "ok": true,
+      "value": 31788324,
+      "expected": 31788324
+    },
+    {
+      "name": "tx_null_ids_or_dates",
+      "ok": true,
+      "value": 0,
+      "expected": 0
+    },
+    {
+      "name": "tx_leading_zero_kept",
+      "ok": true,
+      "value": 0,
+      "expected": 0
+    },
+    {
+      "name": "tx_orphan_customers",
+      "ok": true,
+      "value": 0,
+      "expected": 0
+    },
+    {
+      "name": "tx_orphan_articles",
+      "ok": true,
+      "value": 0,
+      "expected": 0
+    },
+    {
+      "name": "tx_final_rows",
+      "ok": true,
+      "value": 31788324,
+      "expected": 31788324
+    },
+    {
+      "name": "tx_last_date",
+      "ok": true,
+      "value": "2020-09-22",
+      "expected": "2020-09-22"
+    },
+    {
+      "name": "tx_first_date_not_before_start",
+      "ok": true,
+      "value": "2018-09-20",
+      "expected": ">= 2018-09-20"
+    },
+    {
+      "name": "tx_missing_price_or_channel",
+      "ok": true,
+      "value": 0,
+      "expected": 0
+    },
+    {
+      "name": "label_weeks_without_rows",
+      "ok": true,
+      "value": [],
+      "expected": []
+    }
+  ],
+  "info": {
+    "rows": {
+      "customers": 1371980,
+      "articles": 105542,
+      "tx": 31788324
+    },
+    "exact_duplicate_rows_kept": 2974905,
+    "customers_with_purchases": 1362281,
+    "articles_sold": 104547,
+    "rows_per_label_week": {
+      "w0": 240311,
+      "w1": 255241,
+      "w2": 264657,
+      "w3": 283181,
+      "w4": 256644,
+      "w5": 265211
+    }
+  },
+  "source_bytes": {
+    "customers": 207135859,
+    "articles": 36127865,
+    "transactions_train": 3488002253
+  }
+}
