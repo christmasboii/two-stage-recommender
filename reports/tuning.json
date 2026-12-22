@@ -1,0 +1,522 @@
+{
+  "synthetic": false,
+  "created": "2026-12-22T18:13:06+00:00",
+  "week": "w1",
+  "label_window": [
+    "2020-09-09",
+    "2020-09-15"
+  ],
+  "train_weeks": [
+    "w5",
+    "w4",
+    "w3",
+    "w2"
+  ],
+  "data": "9cd4baea884d12df",
+  "selected": {
+    "popularity_days": 14,
+    "buy_again_days": 56,
+    "rules": {
+      "copurchase_days": 56,
+      "rules_max_pairs": 8,
+      "buy_again_days": 28,
+      "popularity_days": 14
+    },
+    "variant": "no_twotower",
+    "rankers": {
+      "no_twotower": {
+        "name": "slow",
+        "params": {
+          "learning_rate": 0.03,
+          "feature_fraction": 0.6
+        },
+        "rounds": 604
+      }
+    },
+    "negatives": 30,
+    "n_candidates": 200
+  },
+  "methods": {
+    "popularity": {
+      "map": 0.006995183348606032,
+      "recall": 0.022269010512898195,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 12,
+      "coverage": 0.00011369881184741619,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.0070434936172362825,
+        "recall": 0.022366126875654067
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.006398589588231272,
+        "recall": 0.021069699937875566
+      }
+    },
+    "buy_again": {
+      "map": 0.025120321070535162,
+      "recall": 0.04959509590439203,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 23173,
+      "coverage": 0.21956188057834797,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.026636347447621937,
+        "recall": 0.05190499190642367
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.006398589588231272,
+        "recall": 0.021069699937875566
+      }
+    },
+    "rules": {
+      "map": 0.02749416905025651,
+      "recall": 0.05876579232448392,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 19179,
+      "coverage": 0.18171912603513293,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.029076488554193897,
+        "recall": 0.0614440066869865
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.007953769674848796,
+        "recall": 0.02569195475499893
+      }
+    },
+    "retrieval_order": {
+      "map": 0.02343992177968195,
+      "recall": 0.05661702172703367,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 46037,
+      "coverage": 0.43619601675162495,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.024654346628092048,
+        "recall": 0.05908979443385703
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.008442731584969368,
+        "recall": 0.026080226765143044
+      }
+    },
+    "ranker_no_twotower": {
+      "map": 0.03702640695239281,
+      "recall": 0.07798134239290039,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 13458,
+      "coverage": 0.12751321748687727,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.0392401897611617,
+        "recall": 0.08171238858938325
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.009687933207922255,
+        "recall": 0.03190586105935556
+      }
+    }
+  },
+  "popularity_windows": {
+    "3": {
+      "map": 0.005808722325682714,
+      "recall": 0.019478015411483755,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 12,
+      "coverage": 0.00011369881184741619,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.0056756851449598885,
+        "recall": 0.01927905355357986
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.007451626705381985,
+        "recall": 0.02193503762112033
+      }
+    },
+    "7": {
+      "map": 0.006604104344810876,
+      "recall": 0.02090514425911659,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 12,
+      "coverage": 0.00011369881184741619,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.00662120453526637,
+        "recall": 0.020786456009287507
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.00639293046364188,
+        "recall": 0.022370850645884476
+      }
+    },
+    "14": {
+      "map": 0.006995183348606032,
+      "recall": 0.022269010512898195,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 12,
+      "coverage": 0.00011369881184741619,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.0070434936172362825,
+        "recall": 0.022366126875654067
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.006398589588231272,
+        "recall": 0.021069699937875566
+      }
+    },
+    "28": {
+      "map": 0.005592524394370606,
+      "recall": 0.02101636734823846,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 12,
+      "coverage": 0.00011369881184741619,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.005558637780318138,
+        "recall": 0.02094137419202288
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.0060109973831809225,
+        "recall": 0.021942473750408416
+      }
+    }
+  },
+  "buy_again_windows": {
+    "7": {
+      "map": 0.02122636834666553,
+      "recall": 0.04285034090598174,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 10866,
+      "coverage": 0.10295427412783537,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.022427074794818643,
+        "recall": 0.044614068061705404
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.006398589588231272,
+        "recall": 0.021069699937875566
+      }
+    },
+    "14": {
+      "map": 0.023514436149644876,
+      "recall": 0.04671434058404582,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 14171,
+      "coverage": 0.13426882189081124,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.024900423064252622,
+        "recall": 0.048790962166149685
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.006398589588231272,
+        "recall": 0.021069699937875566
+      }
+    },
+    "28": {
+      "map": 0.02481980981063286,
+      "recall": 0.04926849623069227,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 18370,
+      "coverage": 0.17405393113641962,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.026311501739965486,
+        "recall": 0.05155194522804677
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.006398589588231272,
+        "recall": 0.021069699937875566
+      }
+    },
+    "56": {
+      "map": 0.025120321070535162,
+      "recall": 0.04959509590439203,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 23173,
+      "coverage": 0.21956188057834797,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.026636347447621937,
+        "recall": 0.05190499190642367
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.006398589588231272,
+        "recall": 0.021069699937875566
+      }
+    },
+    "365": {
+      "map": 0.0246343128825837,
+      "recall": 0.045904253483064456,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 39273,
+      "coverage": 0.37210778647363135,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.02611098385960446,
+        "recall": 0.047915276783621216
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.006398589588231272,
+        "recall": 0.021069699937875566
+      }
+    }
+  },
+  "rules_trials": [
+    {
+      "copurchase_days": 28,
+      "rules_max_pairs": 4,
+      "buy_again_days": 56,
+      "popularity_days": 14,
+      "map": 0.026994255724286622
+    },
+    {
+      "copurchase_days": 14,
+      "rules_max_pairs": 4,
+      "buy_again_days": 56,
+      "popularity_days": 14,
+      "map": 0.02697013988821822
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 4,
+      "buy_again_days": 56,
+      "popularity_days": 14,
+      "map": 0.02700308745566095
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 0,
+      "buy_again_days": 56,
+      "popularity_days": 14,
+      "map": 0.025701993916374906
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 2,
+      "buy_again_days": 56,
+      "popularity_days": 14,
+      "map": 0.026787628428519106
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 8,
+      "buy_again_days": 56,
+      "popularity_days": 14,
+      "map": 0.02706651742722611
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 8,
+      "buy_again_days": 7,
+      "popularity_days": 14,
+      "map": 0.02398016804031888
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 8,
+      "buy_again_days": 14,
+      "popularity_days": 14,
+      "map": 0.026480356417619356
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 8,
+      "buy_again_days": 28,
+      "popularity_days": 14,
+      "map": 0.02749416905025651
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 8,
+      "buy_again_days": 365,
+      "popularity_days": 14,
+      "map": 0.02524824137262509
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 8,
+      "buy_again_days": 28,
+      "popularity_days": 3,
+      "map": 0.027056764931288585
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 8,
+      "buy_again_days": 28,
+      "popularity_days": 7,
+      "map": 0.027342632743046744
+    },
+    {
+      "copurchase_days": 56,
+      "rules_max_pairs": 8,
+      "buy_again_days": 28,
+      "popularity_days": 28,
+      "map": 0.027024394910472347
+    }
+  ],
+  "candidate_recall": {
+    "no_twotower": {
+      "all": 0.20557418198429872,
+      "own": 0.04553407747004458,
+      "copurchase": 0.06659250742358255,
+      "pop": 0.09141869496105334,
+      "agepop": 0.11044109400535211,
+      "product": 0.037120942275896754,
+      "twotower": 0.0
+    }
+  },
+  "trials": [
+    {
+      "variant": "no_twotower",
+      "name": "default",
+      "params": {},
+      "rounds": 284,
+      "map": 0.036820636311740006,
+      "recall": 0.0773984272804507,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 13586,
+      "coverage": 0.1287260048132497,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.03907172576895306,
+        "recall": 0.08115066617795845
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.00902145484791002,
+        "recall": 0.031061232784147214
+      }
+    },
+    {
+      "variant": "no_twotower",
+      "name": "small_trees",
+      "params": {
+        "num_leaves": 31
+      },
+      "rounds": 315,
+      "map": 0.036608458674555915,
+      "recall": 0.07654167469539448,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 13758,
+      "coverage": 0.13035568778306267,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.03888574364667936,
+        "recall": 0.08032020582467006
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.008485783237530485,
+        "recall": 0.029879791848896622
+      }
+    },
+    {
+      "variant": "no_twotower",
+      "name": "large_trees",
+      "params": {
+        "num_leaves": 127,
+        "min_data_in_leaf": 200
+      },
+      "rounds": 195,
+      "map": 0.036992093674390915,
+      "recall": 0.07789653966415051,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 13410,
+      "coverage": 0.1270584222394876,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.039182217185376705,
+        "recall": 0.08186455390917528
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.009945793619540557,
+        "recall": 0.028894689606591653
+      }
+    },
+    {
+      "variant": "no_twotower",
+      "name": "slow",
+      "params": {
+        "learning_rate": 0.03,
+        "feature_fraction": 0.6
+      },
+      "rounds": 604,
+      "map": 0.03702640695239281,
+      "recall": 0.07798134239290039,
+      "k": 12,
+      "n_customers": 72019,
+      "n_items_recommended": 13458,
+      "coverage": 0.12751321748687727,
+      "warm": {
+        "n_customers": 66624,
+        "map": 0.0392401897611617,
+        "recall": 0.08171238858938325
+      },
+      "cold": {
+        "n_customers": 5395,
+        "map": 0.009687933207922255,
+        "recall": 0.03190586105935556
+      }
+    }
+  ],
+  "default_params": {
+    "objective": "lambdarank",
+    "metric": "map",
+    "eval_at": [
+      12
+    ],
+    "lambdarank_truncation_level": 15,
+    "learning_rate": 0.05,
+    "num_leaves": 63,
+    "min_data_in_leaf": 100,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "lambda_l2": 1.0,
+    "cat_smooth": 20.0,
+    "verbosity": -1
+  },
+  "timings_seconds": {
+    "frames": 469.61,
+    "baselines": 743.05,
+    "retrieval_only": 21.31,
+    "rankers": 1556.73
+  }
+}
