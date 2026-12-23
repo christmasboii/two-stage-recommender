@@ -5,7 +5,7 @@ Read `DESIGN.md` before changing code. It holds the time split and the module co
 - Python: `.venv\Scripts\python.exe`. Tests: `.venv\Scripts\python.exe -m pytest -q`. Lint: `.venv\Scripts\python.exe -m ruff check .`
 - Call the project "Two-stage recommendation system". Mention H&M only as the data source.
 - Never commit raw data, derived per-customer data, models or keys. The dataset is for non-commercial and academic use.
-- Only measured numbers go in the README. The test week (w0) is scored once, by `pipeline final`.
+- Only measured numbers go in the README. The test week (w0) decides nothing. `pipeline final` counts every scoring of it, and the README must state each one.
 - The GPU is shared with other projects. Check `nvidia-smi` and running Python processes first, and never stop another project's job.
 - Other projects on this computer are off limits: read or change only this folder.
 
@@ -25,3 +25,7 @@ Mistakes found while building, and the fix for each.
 - Loss scale: the two-tower loss includes the logQ correction, so random guessing scores about 9.4 and not ln(4096) = 8.3. Judge the model by recall, not by the loss.
 - Failed builds: `build` deleted the saved data report before checking that the raw files existed, and printed a traceback for a missing file. Check inputs before removing anything, and give expected errors one line and exit code 2.
 - CSV headers: the load SQL names customer and transaction columns by position, so a renamed or reordered column loaded silently. `build` now compares the headers first.
+- Choosing on two weeks: a setting that is better on the tuning week can be worse on the next one (more two-tower weight: +0.00035 on w1, -0.00021 on w2). Write the acceptance rule first, and check a second week before freezing.
+- Stale tuning: `final` accepted a `tuning.json` made by older code and could have spent a look at the test week on the wrong settings. `tune` now stores a key of the method's code and `final` compares it.
+- Counts in text: a commit message said 38 new features and the code had 30. Take counts from the code.
+- Repeated scoring: `final_run<n>.json` is copied before the test week opens, so after a crash it equals `final.json`. Remove duplicates by run number.

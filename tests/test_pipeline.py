@@ -220,6 +220,15 @@ def test_crash_after_opening_week_0_uses_it_up(before_final, monkeypatch):
     assert load(settings, "final_run3.json")["run"] == 3
     text = pipeline.step_report(settings, options()).read_text(encoding="utf-8")
     assert "opened 4 times" in text and "from run 3" in text
+    assert text.count("| 3 | 20") == 1  # final.json and its copy hold the same run
+
+
+def test_final_refuses_settings_tuned_for_other_code(before_final, monkeypatch):
+    settings = before_final
+    monkeypatch.setattr(pipeline, "FEATURES", pipeline.FEATURES[:-1])
+    with pytest.raises(PipelineError, match="code changed after tuning"):
+        pipeline.step_final(settings, options())
+    assert not (settings.reports_dir / "test_week_opened.json").exists()
 
 
 def crash_on_week_0_again(real):

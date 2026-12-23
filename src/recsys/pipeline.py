@@ -303,6 +303,15 @@ def _frame_key(settings: Settings, opts: Options, k: int, variant: str, data_key
     )
 
 
+def _method_key(settings: Settings) -> str:
+    """Changes when the candidates, features or models change, so tuned settings no longer fit."""
+    from recsys import twotower
+
+    code = [_source(module) for module in (candidates, features, ranker, twotower)]
+    sql = [p.read_text(encoding="utf-8") for p in sorted(settings.sql_dir.glob("feat_*.sql"))]
+    return _digest([code, sql, FEATURES, asdict(CandidateParams())])
+
+
 def _frames_dir(settings: Settings, variant: str, k: int) -> Path:
     return settings.artifacts_dir / "frames" / variant / f"w{k}"
 
@@ -555,6 +564,7 @@ def step_tune(settings: Settings, opts: Options) -> dict:
         "label_window": [str(d) for d in settings.label_window(VALID_WEEK)],
         "train_weeks": [f"w{k}" for k in TUNE_TRAIN_WEEKS],
         "data": data_key,
+        "method": _method_key(settings),
         "selected": chosen,
         "methods": methods,
         "popularity_windows": by_pop,
@@ -637,6 +647,8 @@ def step_final(settings: Settings, opts: Options) -> dict:
     opts = replace(opts, negatives=chosen["negatives"])
     if chosen["n_candidates"] != settings.n_candidates:
         raise PipelineError("n_candidates changed after tuning: run `tune` again")
+    if tuning.get("method") != _method_key(settings):
+        raise PipelineError("the code changed after tuning: run `tune` again")
     tuned = _windows(settings, chosen)
     timings: dict[str, float] = {}
     if TT in variants:
@@ -894,7 +906,11 @@ def step_report(settings: Settings, opts: Options) -> Path:
     opened = times_opened(settings)
     if final:
         copies = (read_json(p) for p in settings.reports_dir.glob("final_run*.json"))
-        earlier = sorted((c for c in copies if c), key=lambda c: c.get("run", 1))
+        # `final` copies final.json before it opens the week, so a crash leaves both the same.
+        earlier = sorted(
+            (c for c in copies if c and c.get("run", 1) != final.get("run", 1)),
+            key=lambda c: c.get("run", 1),
+        )
         lines += _final_section(final, opened, earlier)
     elif opened:
         lines += [

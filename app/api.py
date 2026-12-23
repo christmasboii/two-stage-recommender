@@ -14,7 +14,7 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -26,11 +26,25 @@ from recsys.config import Settings
 from recsys.pipeline import TT, is_synthetic, read_json, week_frame
 from recsys.ranker import Ranker, top_k
 
+if TYPE_CHECKING:
+    from recsys.twotower import TwoTower
+
 MAX_K = 50
 
 
 class NotReadyError(RuntimeError):
     """The database or the trained model is missing."""
+
+
+def _keep_item_vectors(tower: TwoTower) -> None:
+    """Compute every product's vector once. They are fixed, so requests reuse them."""
+    import torch
+
+    tower.eval()
+    with torch.no_grad():
+        every = torch.arange(len(tower.id_index), device=tower.vocab_aids.device)
+        vectors = torch.cat([tower.items(part) for part in every.split(8192)])
+    tower.items = lambda aids: vectors[aids]
 
 
 class Recommender:
@@ -50,6 +64,7 @@ class Recommender:
             from recsys import twotower
 
             self.tower = twotower.load(settings, self.week)
+            _keep_item_vectors(self.tower)
         # One DuckDB connection runs one query at a time, and requests come from a thread pool.
         self.lock = threading.Lock()
         self.con = data.connect(settings, read_only=True)
