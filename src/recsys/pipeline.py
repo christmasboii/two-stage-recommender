@@ -38,7 +38,7 @@ import pandas as pd
 from recsys import baselines, candidates, data, evaluate, features, ranker
 from recsys.candidates import SOURCES, CandidateParams, generate
 from recsys.config import Settings
-from recsys.features import FEATURES, TWO_TOWER_FEATURES, add_features
+from recsys.features import FEATURES, TOWER_PAIR_FEATURES, TWO_TOWER_FEATURES, add_features
 from recsys.metrics import paired_bootstrap, recall_per_customer
 from recsys.ranker import DEFAULT_PARAMS, Ranker, predict, sample_negatives, top_k, train
 
@@ -67,6 +67,7 @@ GRID: dict[str, dict] = {
     "small_trees": {"num_leaves": 31},
     "large_trees": {"num_leaves": 127, "min_data_in_leaf": 200},
     "slow": {"learning_rate": 0.03, "feature_fraction": 0.6},
+    "sparse": {"learning_rate": 0.03, "feature_fraction": 0.3},
 }
 
 
@@ -222,6 +223,10 @@ def week_frame(
         retrieval = twotower.retrieve(tower, con, settings, k, cids, topn=settings.n_candidates)
     cands = generate(con, settings, k, cids, retrieval)
     cands["cand_order"] = (cands.groupby("cid").cumcount() + 1).astype("int32")
+    if tower is None:
+        cands[TOWER_PAIR_FEATURES] = np.float32("nan")
+    else:
+        cands[TOWER_PAIR_FEATURES] = twotower.pair_scores(tower, con, settings, k, cands)
     return add_features(con, settings, k, cands)
 
 

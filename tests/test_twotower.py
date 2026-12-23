@@ -153,3 +153,34 @@ def test_purchases_from_the_cutoff_on_change_nothing(fresh_db):
     con_b.execute(insert, [cutoff - timedelta(days=1)])
     after = tt.training_inputs(con_b, cutoff, config)
     assert len(after.pair_aid) != len(before.pair_aid)
+
+
+def test_recent_purchases_weigh_more():
+    as_of = tt.EPOCH_DAY + timedelta(days=100)
+    days = np.array([99, 92, 85], dtype=np.int32)
+    weight = tt._pair_weights(days, as_of, replace(QUICK, pair_half_life_days=7))
+    np.testing.assert_allclose(weight / weight[0], [1, 0.5, 0.25], rtol=1e-5)
+    assert weight.mean() == pytest.approx(1, abs=1e-5)
+    assert (tt._pair_weights(days, as_of, replace(QUICK, pair_half_life_days=0)) == 1).all()
+
+
+def test_pair_scores_agree_with_the_search(model, con, settings):
+    known = con.execute("SELECT count(*) FROM customers").fetchall()[0][0]
+    found = tt.retrieve(model, con, settings, K, [*range(40), known + 5], topn=15)
+    rows = found.sample(frac=1, random_state=0)
+    out = tt.pair_scores(model, con, settings, K, rows, batch_size=64)
+    assert out.index.equals(rows.index)
+    np.testing.assert_allclose(out["twotower_match"], rows["score"], atol=1e-5)
+    # An item is most like itself, and a customer with no history has nothing to compare with.
+    last = con.execute(
+        "SELECT cid, max(aid) AS aid FROM tx t WHERE t_dat < ? AND t_dat = (SELECT max(t_dat) "
+        "FROM tx u WHERE u.cid = t.cid AND u.t_dat < ?) AND cid < 40 GROUP BY cid ORDER BY cid",
+        [settings.cutoff(K)] * 2,
+    ).df()
+    same = tt.pair_scores(model, con, settings, K, last)
+    np.testing.assert_allclose(same[["twotower_like_newest", "twotower_like_recent"]], 1, atol=1e-5)
+    cold = out[rows["cid"] == known + 5]
+    assert cold["twotower_match"].notna().all()
+    assert cold[["twotower_like_newest", "twotower_like_recent"]].isna().all().all()
+    with pytest.raises(tt.CutoffMismatchError):
+        tt.pair_scores(model, con, settings, K - 1, rows)

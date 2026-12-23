@@ -74,6 +74,65 @@ def test_values_match_a_plain_pandas_calculation(con, settings):
     assert checked > 10
 
 
+def test_recent_signals_match_a_plain_pandas_calculation(con, settings):
+    cands = frame(con)
+    out = add_features(con, settings, K, cands).set_index(["cid", "aid"])
+    cutoff = pd.Timestamp(settings.cutoff(K))
+    tx = con.execute(
+        "SELECT t.*, product_code, department_no, coalesce(age_bucket, -1) AS age_bucket "
+        "FROM tx t JOIN articles USING (aid) JOIN customers USING (cid)"
+    ).df()
+    tx = tx[tx["t_dat"] < cutoff]
+    tx["days"] = (cutoff - tx["t_dat"]).dt.days
+    articles = con.execute("SELECT * FROM articles ORDER BY aid").df()
+    ages = con.execute("SELECT cid, coalesce(age_bucket, -1) AS b FROM customers").df()
+    ages = ages.set_index("cid")["b"]
+    # The latest 40 rows of the last 70 days, as the item pairs use.
+    recent = tx.loc[tx["days"] <= 70, ["cid", "aid", "days"]].drop_duplicates()
+    recent = recent.sort_values(["cid", "days", "aid"]).groupby("cid").head(40)
+    buyers = recent.groupby("aid")["cid"].nunique()
+    pairs = recent.merge(recent, on="cid", suffixes=("", "_later"))
+    gap = pairs["days"] - pairs["days_later"]
+    later = pairs[(gap > 0) & (gap <= 28)].groupby(["aid", "aid_later"])["cid"].nunique()
+    same = pairs[(gap == 0) & (pairs["aid"] != pairs["aid_later"])]
+    same = same.groupby(["aid", "aid_later"]).size()
+    checked = 0
+    for (cid, aid), row in out.sample(150, random_state=2).iterrows():
+        mine, item = tx[tx["cid"] == cid], tx[tx["aid"] == aid]
+        if (item["days"] <= 84).any():
+            assert row["item_sales_1d"] == (item["days"] <= 1).sum()
+            assert row["item_sales_3d"] == (item["days"] <= 3).sum()
+            assert row["item_buyers_1w"] == item.loc[item["days"] <= 7, "cid"].nunique()
+        group = tx[(tx["age_bucket"] == ages[cid]) & (tx["days"] <= 28)]
+        if (group["aid"] == aid).any():
+            share = 1e4 * (group["aid"] == aid).mean()
+            assert row["age_share_4w"] == pytest.approx(share, rel=1e-4)
+        else:
+            assert np.isnan(row["age_share_4w"])
+        if mine.empty:
+            continue
+        assert row["cust_purchases_1w"] == (mine["days"] <= 7).sum()
+        kind = articles["department_no"].to_numpy()
+        in_department = mine[kind[mine["aid"]] == kind[aid]]
+        if len(in_department):
+            assert row["pair_days_since_department"] == in_department["days"].min()
+        else:
+            assert np.isnan(row["pair_days_since_department"])
+        last = mine.groupby("aid")["days"].min().reset_index().sort_values(["days", "aid"])[:20]
+        rates = [later.get((s, aid), 0) / (buyers.get(s, 0) + 10) for s in last["aid"]
+                 if later.get((s, aid), 0) >= 2]  # fmt: skip
+        assert np.nan_to_num(row["pair_next_max"]) == pytest.approx(max(rates, default=0), rel=1e-4)
+        likeness = [
+            same.get((s, aid), 0) / (np.sqrt(buyers.get(s, 0) * buyers.get(aid, 0)) + 5)
+            for s in last["aid"]
+            if same.get((s, aid), 0) >= 2
+        ]
+        expected = max(likeness, default=0)
+        assert np.nan_to_num(row["pair_same_day_max"]) == pytest.approx(expected, rel=1e-4)
+        checked += bool(rates)
+    assert checked > 5
+
+
 def test_unknown_is_null_not_zero(con, settings):
     cutoff = settings.cutoff(K)
     cold = con.execute(

@@ -28,6 +28,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from recsys.config import Settings
+from recsys.features import TOWER_PAIR_FEATURES
 
 ATTRIBUTES = (
     "product_type_no",
@@ -58,6 +59,9 @@ class TwoTowerConfig:
     lr: float = 2e-3
     weight_decay: float = 1e-5
     temperature: float = 0.07
+    # A training purchase this many days old counts half as much as one from the last day, so the
+    # model follows what sells now. 0 gives every purchase the same weight.
+    pair_half_life_days: float = 7.0
     id_dropout: float = 0.1  # hides ids in training so an unseen article works from attributes
     amp: bool = True  # bfloat16 on CUDA only
     seed: int | None = None  # None: settings.seed
@@ -307,6 +311,14 @@ def false_negative_mask(
 # --------------------------------------------------------------------------- training
 
 
+def _pair_weights(pair_day: np.ndarray, as_of: date, config: TwoTowerConfig) -> np.ndarray:
+    """Loss weight of each training purchase, 1 on average."""
+    if config.pair_half_life_days <= 0:
+        return np.ones(len(pair_day), dtype=np.float32)
+    weight = 0.5 ** ((_day(as_of) - pair_day) / config.pair_half_life_days)
+    return (weight / weight.mean()).astype(np.float32)
+
+
 def _fit(
     con: duckdb.DuckDBPyConnection,
     settings: Settings,
@@ -339,6 +351,7 @@ def _fit(
 
         pair_aid = put(data.pair_aid)
         pair_age = put(data.age_index[data.pair_cid])
+        pair_weight = put(_pair_weights(data.pair_day, as_of, config))
         start, end = put(data.hist_start), put(data.hist_end)
         basket_start, basket_len = put(data.basket_start), put(data.basket_len)
         share = data.vocab_counts / data.vocab_counts.sum()
@@ -367,7 +380,10 @@ def _fit(
                 logits = logits - log_q[model.id_index[target]]
                 skip = false_negative_mask(target, basket_start[idx], basket_len[idx], pair_aid)
                 logits = logits.masked_fill(skip, float("-inf"))
-                loss = F.cross_entropy(logits, torch.arange(len(idx), device=dev))
+                each = F.cross_entropy(
+                    logits, torch.arange(len(idx), device=dev), reduction="none"
+                )
+                loss = (each * pair_weight[idx]).mean()
                 opt.zero_grad(set_to_none=True)
                 loss.backward()
                 opt.step()
@@ -449,6 +465,29 @@ def load(settings: Settings, k: int, device: str = "cpu", path: Path | None = No
 # --------------------------------------------------------------------------- search
 
 
+def _customer_inputs(
+    model: TwoTower, con: duckdb.DuckDBPyConnection, ids: np.ndarray
+) -> tuple[History, np.ndarray, np.ndarray, np.ndarray]:
+    """Purchases before the model's cutoff, each customer's slice of them, and their age index."""
+    cur = con.cursor()
+    try:
+        cur.register("tt_cids", pd.DataFrame({"cid": ids}))
+        since = model.cutoff - timedelta(days=model.config.history_days)
+        rows = _load_purchases(cur, since, model.cutoff)
+        ages = _age_index(cur)
+        n_articles = cur.execute("SELECT count(*) FROM articles").fetchall()[0][0]
+    finally:
+        cur.close()
+    if n_articles != len(model.id_index):
+        raise ValueError("the model was trained on a different article table")
+    history = History(rows["cid"], rows["aid"], rows["day"])
+    start, end = history.bounds(ids, np.full(len(ids), _day(model.cutoff), dtype=np.int32))
+    known = ids < len(ages)
+    age = np.zeros(len(ids), dtype=np.int64)
+    age[known] = ages[ids[known]]
+    return history, start, end, age
+
+
 @torch.inference_mode()
 def _search(
     model: TwoTower,
@@ -461,24 +500,8 @@ def _search(
     model.eval()
     dev = model.vocab_aids.device
     ids = np.unique(np.asarray(cids, dtype=np.int32))
-    cur = con.cursor()
-    try:
-        cur.register("tt_cids", pd.DataFrame({"cid": ids}))
-        since = model.cutoff - timedelta(days=model.config.history_days)
-        rows = _load_purchases(cur, since, model.cutoff)
-        ages = _age_index(cur)
-        n_articles = cur.execute("SELECT count(*) FROM articles").fetchall()[0][0]
-    finally:
-        cur.close()
-    if n_articles != len(model.id_index):
-        raise ValueError("the model was trained on a different article table")
-
-    history = History(rows["cid"], rows["aid"], rows["day"])
-    start, end = history.bounds(ids, np.full(len(ids), _day(model.cutoff), dtype=np.int32))
+    history, start, end, age = _customer_inputs(model, con, ids)
     lookup = _HistoryLookup(history, model.config, dev)
-    known = ids < len(ages)
-    age = np.zeros(len(ids), dtype=np.int64)
-    age[known] = ages[ids[known]]
     items = torch.cat([model.items(part) for part in model.vocab_aids.split(8192)])
     topn = min(topn, len(items))
     aids_out = np.empty((len(ids), topn), dtype=np.int32)
@@ -517,6 +540,62 @@ def retrieve(
     """
     _check_cutoff(model.cutoff, settings, k)
     return _search(model, con, cids, topn, batch_size)
+
+
+@torch.inference_mode()
+def pair_scores(
+    model: TwoTower,
+    con: duckdb.DuckDBPyConnection,
+    settings: Settings,
+    k: int,
+    pairs: pd.DataFrame,
+    batch_size: int = 100_000,
+    n_recent: int = 5,
+) -> pd.DataFrame:
+    """Score any (cid, aid) rows, in their order, whether or not the search returned them.
+
+    `twotower_match` is the customer-item score, `twotower_like_newest` the likeness of the item to
+    the customer's newest purchase, and `twotower_like_recent` the best likeness to the last
+    `n_recent`. Likeness is null for a customer with no history.
+    """
+    _check_cutoff(model.cutoff, settings, k)
+    model.eval()
+    dev = model.vocab_aids.device
+    ids, who = np.unique(pairs["cid"].to_numpy(np.int32), return_inverse=True)
+    history, start, end, age = _customer_inputs(model, con, ids)
+    lookup = _HistoryLookup(history, model.config, dev)
+    users = [torch.empty(0, model.config.dim, device=dev)]
+    for lo in range(0, len(ids), 1024):
+        part = slice(lo, lo + 1024)
+        hist, weight = lookup(
+            torch.from_numpy(start[part]).to(dev), torch.from_numpy(end[part]).to(dev)
+        )
+        users.append(model.users(hist, weight, torch.from_numpy(age[part]).to(dev)))
+    user = torch.cat(users)
+    every = torch.arange(len(model.id_index), device=dev)
+    item = torch.cat([model.items(part) for part in every.split(8192)])
+
+    position = end[:, None] - np.arange(1, n_recent + 1)
+    recent = np.full(position.shape, -1, dtype=np.int64)
+    real = position >= start[:, None]
+    recent[real] = history.aid[position[real]]
+    last = torch.from_numpy(recent).to(dev)
+    cid_at = torch.from_numpy(who.astype(np.int64)).to(dev)
+    aids = torch.from_numpy(pairs["aid"].to_numpy(np.int64)).to(dev)
+    out = np.empty((len(pairs), 3), dtype=np.float32)
+    for lo in range(0, len(pairs), batch_size):
+        part = slice(lo, lo + batch_size)
+        vector, mine = item[aids[part]], last[cid_at[part]]
+        like = (item[mine.clamp(min=0)] @ vector.unsqueeze(2)).squeeze(2)
+        best = like.masked_fill(mine < 0, float("-inf")).amax(1)
+        nothing = mine[:, 0] < 0
+        columns = [
+            (user[cid_at[part]] * vector).sum(1),
+            like[:, 0].masked_fill(nothing, float("nan")),
+            best.masked_fill(nothing, float("nan")),
+        ]
+        out[part] = torch.stack(columns, dim=1).cpu().numpy()
+    return pd.DataFrame(out, columns=list(TOWER_PAIR_FEATURES), index=pairs.index)
 
 
 def holdout_recall(
