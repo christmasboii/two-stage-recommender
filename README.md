@@ -24,8 +24,11 @@ purchases.
 - The gain over buy-again is +0.0144 MAP@12, with a 95% interval of 0.0136 to 0.0152 (paired
   bootstrap over customers).
 - The learned retrieval model adds +0.0020 (0.0016 to 0.0024): real, but small next to the ranker.
-- Every table, interval and timing is in [reports/results.md](reports/results.md), written by the
-  code from `reports/*.json`.
+- Rebuilding everything from a fresh clone, with the settings already chosen, gave 0.0401 for the
+  full system. The retrieval model trains slightly differently each time on a GPU, and the interval
+  above does not include that.
+- Every table and interval is in [reports/results.md](reports/results.md), written by the code from
+  `reports/*.json`.
 
 MAP@12 rewards putting products the customer really buys near the top of the 12.
 
@@ -65,8 +68,8 @@ purchases before the week
 
 ## Run it
 
-Python 3.12. This tries the whole pipeline on made-up data in about a minute, with no download and
-no GPU:
+Python 3.12. The last command tries the whole pipeline on made-up data in about a minute, with no
+Kaggle download and no GPU. Installing takes about 9 minutes and the tests 2:
 
 ```powershell
 py -3.12 -m venv .venv
@@ -89,8 +92,8 @@ For the real result, accept the competition rules on Kaggle, put `articles.csv`,
 
 `--force` is needed because this repository already records its one scoring of the test week. On a
 laptop with an RTX 4060 and 16 GB of memory, retrieval training took 18 minutes and under 0.6 GB of
-GPU memory. On the processor, tuning took 52 minutes and the final step 21. DuckDB is limited to
-2 GB of memory.
+GPU memory. On the processor, tuning took 52 minutes and the final step 21, reusing features that
+tuning had saved (47 without them). DuckDB is limited to 2 GB of memory.
 
 The API and demo use the finished model:
 

@@ -988,7 +988,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if step == "all" or not is_synthetic(settings):
                 make_sample(settings)
         run(step, settings, opts, args.weeks)
-    except PipelineError as error:
+    except (PipelineError, data.DataCheckError, data.MissingDataError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     return 0

@@ -20,6 +20,10 @@ class DataCheckError(RuntimeError):
     """A data check failed. The full list is in reports/data_checks.json."""
 
 
+class MissingDataError(FileNotFoundError):
+    """A raw file is not in data/raw."""
+
+
 def connect(settings: Settings, read_only: bool = False) -> duckdb.DuckDBPyConnection:
     """Open the project database with the memory, thread and spill limits applied.
 
@@ -46,7 +50,7 @@ def ensure_csv(raw_dir: Path, name: str) -> Path:
         return csv_path
     zip_path = Path(raw_dir) / f"{name}.csv.zip"
     if not zip_path.exists():
-        raise FileNotFoundError(f"neither {csv_path} nor {zip_path} exists")
+        raise MissingDataError(f"neither {csv_path} nor {zip_path} exists")
     part = csv_path.with_suffix(".csv.part")  # renamed at the end, so a stop leaves no half file
     with zipfile.ZipFile(zip_path) as archive:
         with archive.open(f"{name}.csv") as src, part.open("wb") as dst:
@@ -137,10 +141,11 @@ def build(settings: Settings, force: bool = False) -> dict:
     """
     if not force and (done := _finished_report(settings)):
         return done
+    # Before anything is removed, so a missing file leaves the last report and database alone.
+    paths = {name: ensure_csv(settings.raw_dir, name) for name in SOURCES}
     report_path = settings.reports_dir / "data_checks.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.unlink(missing_ok=True)
-    paths = {name: ensure_csv(settings.raw_dir, name) for name in SOURCES}
 
     with connect(settings) as con:
         con.execute("DROP TABLE IF EXISTS tx")

@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from recsys import data, evaluate, pipeline
+from recsys.config import Settings
 from recsys.pipeline import NO_TT, TT, Options, PipelineError
 from recsys.twotower import TwoTowerConfig, checkpoint_path
 
@@ -273,3 +274,23 @@ def test_checkpoints_must_match_their_note(before_final, monkeypatch):
             step(settings, options())
     assert pipeline.step_retrieval(settings, options(), weeks) == [1]
     pipeline.check_towers(settings, options(), weeks, key)
+
+
+@pytest.mark.parametrize("problem", ["missing file", "failed check"])
+def test_bad_raw_data_gives_one_line_and_exit_2(tmp_path, monkeypatch, capsys, problem):
+    own = Settings(root=tmp_path)
+    own.reports_dir.mkdir(parents=True)
+    saved = own.reports_dir / "data_checks.json"
+    saved.write_text('{"ok": false}')
+    monkeypatch.setattr(Settings, "default", classmethod(lambda cls: own))
+    if problem == "failed check":
+
+        def fail(*args, **kwargs):
+            raise data.DataCheckError("data checks failed: tx_null_ids_or_dates=1")
+
+        monkeypatch.setattr(data, "build", fail)
+    assert pipeline.main(["build"]) == 2
+    error = capsys.readouterr().err
+    assert error.startswith("error: ") and error.count("\n") == 1
+    assert ("customers.csv" if problem == "missing file" else "tx_null_ids") in error
+    assert saved.read_text() == '{"ok": false}'
