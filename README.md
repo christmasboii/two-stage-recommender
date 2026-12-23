@@ -4,8 +4,8 @@ Predicts the 12 products each customer will buy next week, out of 105,542, from 
 purchases. Stage 1 retrieves about 200 likely products per customer. Stage 2 ranks them with a
 LightGBM model.
 
-**Result:** MAP@12 of **0.0399** on a final week that was held back and scored once. That is 57%
-above a buy-again baseline (0.0254) and 40% above tuned hand-made rules (0.0284).
+**Result:** MAP@12 of **0.0399** on a final week that was held back and scored once. That is 40%
+above tuned hand-made rules (0.0284) and 57% above a simple buy-again baseline (0.0254).
 
 ## Results on the test week
 
@@ -23,6 +23,9 @@ purchases.
 
 - The gain over buy-again is +0.0144 MAP@12, with a 95% interval of 0.0136 to 0.0152 (paired
   bootstrap over customers).
+- An independent review after scoring found that buy-again improves to 0.0265 if items bought on the
+  same day are ordered by recent sales. The best of 24 simple variants it tried on the test week
+  reached 0.0277, still below the hand-made rules.
 - The learned retrieval model adds +0.0020 (0.0016 to 0.0024): real, but small next to the ranker.
 - Rebuilding everything from a fresh clone, with the settings already chosen, gave 0.0401 for the
   full system. The retrieval model trains slightly differently each time on a GPU, and the interval
@@ -104,7 +107,8 @@ The API and demo use the finished model:
 
 `GET /recommend/{customer_id}?k=12` returns the products and the sources that suggested each one. An
 unknown customer gets the week's popular products. One recommendation takes about 0.5 seconds
-(median of 59 customers on the same laptop, called in Python without network time).
+(median of 59 customers on the same laptop, called in Python without network time, measured by
+`python -m app.latency` and saved in [reports/latency.json](reports/latency.json)).
 
 ## Limits
 

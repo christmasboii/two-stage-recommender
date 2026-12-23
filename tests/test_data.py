@@ -163,6 +163,46 @@ def test_bad_rows_fail_the_build(small: Settings, column, value, check):
     assert check in {c["name"] for c in report["checks"] if not c["ok"]}
 
 
+@pytest.mark.parametrize("name", data.SOURCES)
+def test_wrong_header_is_named_and_removes_nothing(small: Settings, name):
+    data.build(small)
+    saved = (small.reports_dir / "data_checks.json").read_bytes()
+    path = small.raw_dir / f"{name}.csv"
+    frame = pd.read_csv(path, dtype=str)
+    frame.rename(columns={frame.columns[1]: "surprise"}).to_csv(path, index=False)
+    with pytest.raises(data.DataCheckError, match=name):
+        data.build(small)
+    assert (small.reports_dir / "data_checks.json").read_bytes() == saved
+
+
+def test_swapped_transaction_columns_are_refused(small: Settings):
+    _edit_tx(small, lambda f: f[["t_dat", "customer_id", "article_id", *f.columns[:2:-1]]])
+    with pytest.raises(data.DataCheckError, match="must have the columns"):
+        data.build(small)
+
+
+@pytest.mark.parametrize("name", ["customers", "transactions_train"])
+def test_garbage_row_gives_a_data_error(small: Settings, name):
+    with (small.raw_dir / f"{name}.csv").open("a", encoding="utf-8") as file:
+        file.write("not,a,real,row,at,all,x\n")
+    with pytest.raises(data.DataCheckError, match="could not be loaded"):
+        data.build(small)
+
+
+def test_empty_file_is_refused(small: Settings):
+    (small.raw_dir / "articles.csv").write_text("")
+    with pytest.raises(data.DataCheckError, match="articles"):
+        data.build(small)
+
+
+def test_damaged_database_is_named(tmp_path: Path):
+    own = Settings(root=tmp_path)
+    own.db_path.parent.mkdir(parents=True, exist_ok=True)
+    own.db_path.write_bytes(b"not a database" * 1000)
+    with pytest.raises(data.DatabaseOpenError, match="cannot open"):
+        data.connect(own)
+
+
 def test_lost_leading_zeros_fail_the_build(small: Settings):
     _edit_tx(small, lambda f: f.assign(article_id=f["article_id"].str.lstrip("0")))
     with pytest.raises(data.DataCheckError, match="tx_leading_zero_kept"):

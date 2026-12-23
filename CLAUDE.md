@@ -24,3 +24,4 @@ Mistakes found while building, and the fix for each.
 - LightGBM model files: `write_text` on Windows turned `\n` into `\r\n`, and `lgb.Booster(model_file=...)` then rejects the file. Our own loader was not affected. Save with `newline="\n"`.
 - Loss scale: the two-tower loss includes the logQ correction, so random guessing scores about 9.4 and not ln(4096) = 8.3. Judge the model by recall, not by the loss.
 - Failed builds: `build` deleted the saved data report before checking that the raw files existed, and printed a traceback for a missing file. Check inputs before removing anything, and give expected errors one line and exit code 2.
+- CSV headers: the load SQL names customer and transaction columns by position, so a renamed or reordered column loaded silently. `build` now compares the headers first.

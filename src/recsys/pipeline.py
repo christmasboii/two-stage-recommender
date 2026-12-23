@@ -18,6 +18,7 @@ import hashlib
 import inspect
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -944,6 +945,12 @@ def run(step: str, settings: Settings, opts: Options, weeks: Sequence[int] | Non
         opts.log(f"== {name} done in {time.perf_counter() - began:.1f}s")
 
 
+def _device(text: str) -> str:
+    if not re.fullmatch(r"cpu|cuda(:\d+)?", text):
+        raise argparse.ArgumentTypeError(f"{text!r} is not cpu or cuda")
+    return text
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="recsys.pipeline", description="Two-stage recommender steps.")
     p.add_argument(
@@ -954,15 +961,29 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--sample", action="store_true", help="made-up data in its own root")
     p.add_argument("--no-twotower", action="store_true", help="leave the two-tower out everywhere")
-    p.add_argument("--device", default="cpu", help="cpu or cuda, for the two-tower only")
+    p.add_argument("--device", type=_device, default="cpu", help="cpu or cuda, two-tower only")
     p.add_argument("--min-free-gb", type=float, default=2.5, help="free GPU memory needed for cuda")
-    p.add_argument("--weeks", type=int, nargs="+", help="retrieval: only these weeks")
+    p.add_argument(
+        "--weeks",
+        type=int,
+        nargs="+",
+        choices=range(data.N_LABEL_WEEKS),
+        help="retrieval: only these weeks",
+    )
     p.add_argument("--chunk", type=int, default=10_000, help="customers handled at a time")
     p.add_argument("--negatives", type=int, default=30, help="training negatives per customer")
     p.add_argument(
         "--force", action="store_true", help="repeat a finished build, retrieval or final"
     )
     return p
+
+
+EXPECTED_ERRORS = (
+    PipelineError,
+    data.DataCheckError,
+    data.MissingDataError,
+    data.DatabaseOpenError,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -988,7 +1009,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if step == "all" or not is_synthetic(settings):
                 make_sample(settings)
         run(step, settings, opts, args.weeks)
-    except (PipelineError, data.DataCheckError, data.MissingDataError) as error:
+    except EXPECTED_ERRORS as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     return 0

@@ -294,3 +294,11 @@ def test_bad_raw_data_gives_one_line_and_exit_2(tmp_path, monkeypatch, capsys, p
     assert error.startswith("error: ") and error.count("\n") == 1
     assert ("customers.csv" if problem == "missing file" else "tx_null_ids") in error
     assert saved.read_text() == '{"ok": false}'
+
+
+@pytest.mark.parametrize("bad", [["--device", "cud"], ["--weeks", "9"], ["--weeks", "-1"]])
+def test_bad_arguments_are_refused(bad, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        pipeline.main(["retrieval", *bad])
+    assert stopped.value.code == 2
+    assert bad[0] in capsys.readouterr().err

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import shutil
 import zipfile
@@ -15,6 +16,21 @@ SOURCES = ("customers", "articles", "transactions_train")
 TABLES = ("customers", "articles", "tx")
 N_LABEL_WEEKS = 6  # w0..w5
 
+# The load SQL reads customers and transactions by position, so their headers must match exactly.
+# It reads articles by name, so extra columns there do no harm.
+HEADERS = {
+    "customers": (
+        "customer_id", "FN", "Active", "club_member_status", "fashion_news_frequency", "age",
+        "postal_code",
+    ),
+    "transactions_train": ("t_dat", "customer_id", "article_id", "price", "sales_channel_id"),
+}  # fmt: skip
+ARTICLE_COLUMNS = (
+    "article_id", "product_code", "prod_name", "product_type_no", "graphical_appearance_no",
+    "colour_group_code", "department_no", "index_code", "index_group_no", "section_no",
+    "garment_group_no",
+)  # fmt: skip
+
 
 class DataCheckError(RuntimeError):
     """A data check failed. The full list is in reports/data_checks.json."""
@@ -22,6 +38,10 @@ class DataCheckError(RuntimeError):
 
 class MissingDataError(FileNotFoundError):
     """A raw file is not in data/raw."""
+
+
+class DatabaseOpenError(RuntimeError):
+    """The project database is damaged or in use."""
 
 
 def connect(settings: Settings, read_only: bool = False) -> duckdb.DuckDBPyConnection:
@@ -32,15 +52,36 @@ def connect(settings: Settings, read_only: bool = False) -> duckdb.DuckDBPyConne
     """
     settings.db_path.parent.mkdir(parents=True, exist_ok=True)
     settings.tmp_dir.mkdir(parents=True, exist_ok=True)
-    return duckdb.connect(
-        str(settings.db_path),
-        read_only=read_only,
-        config={
-            "memory_limit": settings.memory_limit,
-            "threads": settings.threads,
-            "temp_directory": str(settings.tmp_dir),
-        },
-    )
+    try:
+        return duckdb.connect(
+            str(settings.db_path),
+            read_only=read_only,
+            config={
+                "memory_limit": settings.memory_limit,
+                "threads": settings.threads,
+                "temp_directory": str(settings.tmp_dir),
+            },
+        )
+    except duckdb.IOException as error:
+        raise DatabaseOpenError(
+            f"cannot open {settings.db_path}: {_first_line(error)}. Close other programs using it, "
+            "or if it is damaged delete it and run `build` again"
+        ) from error
+
+
+def _first_line(error: Exception) -> str:
+    return str(error).strip().splitlines()[0]
+
+
+def _check_header(name: str, path: Path) -> None:
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        found = tuple(next(csv.reader(file), ()))
+    if name == "articles":
+        missing = [column for column in ARTICLE_COLUMNS if column not in found]
+        if missing:
+            raise DataCheckError(f"{path} has no column named {', '.join(missing)}")
+    elif found != HEADERS[name]:
+        raise DataCheckError(f"{path} must have the columns {', '.join(HEADERS[name])}")
 
 
 def ensure_csv(raw_dir: Path, name: str) -> Path:
@@ -134,6 +175,14 @@ def _finished_report(settings: Settings) -> dict | None:
 
 
 def build(settings: Settings, force: bool = False) -> dict:
+    """Load and check the CSVs, see `_build`. A file DuckDB cannot read raises DataCheckError."""
+    try:
+        return _build(settings, force)
+    except (duckdb.DataError, duckdb.InvalidInputException) as error:
+        raise DataCheckError(f"the raw files could not be loaded: {_first_line(error)}") from error
+
+
+def _build(settings: Settings, force: bool) -> dict:
     """Load the CSVs, run the data checks and write reports/data_checks.json.
 
     Returns the report. Raises DataCheckError when a check fails, after writing the report.
@@ -143,6 +192,8 @@ def build(settings: Settings, force: bool = False) -> dict:
         return done
     # Before anything is removed, so a missing file leaves the last report and database alone.
     paths = {name: ensure_csv(settings.raw_dir, name) for name in SOURCES}
+    for name, path in paths.items():
+        _check_header(name, path)
     report_path = settings.reports_dir / "data_checks.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.unlink(missing_ok=True)
