@@ -1,0 +1,88 @@
+{
+  "metric": "MAP@12 on earlier weeks, all buyers of the week. The test week (w0) is not used here.",
+  "design": "Rankers train on the weeks before the scored one. The number of trees is chosen on w1 and reused unchanged for w2. Intervals: 95%, paired bootstrap over customers.",
+  "accepted": {
+    "version 2 against version 1": {
+      "w1": {
+        "map": 0.03887,
+        "reference_map": 0.0379,
+        "diff": 0.00097,
+        "ci_low": 0.00057,
+        "ci_high": 0.00136
+      },
+      "w2": {
+        "map": 0.03947,
+        "reference_map": 0.03813,
+        "diff": 0.00134,
+        "ci_low": 0.00095,
+        "ci_high": 0.00173
+      }
+    }
+  },
+  "not_adopted (against version 2)": {
+    "two-tower weight 2.0 instead of 0.8": {
+      "w1": {
+        "map": 0.03922,
+        "reference_map": 0.03887,
+        "diff": 0.00035,
+        "ci_low": 0.00011,
+        "ci_high": 0.00059
+      },
+      "w2": {
+        "map": 0.03926,
+        "reference_map": 0.03947,
+        "diff": -0.00021,
+        "ci_low": -0.00052,
+        "ci_high": 6e-05
+      }
+    },
+    "two-tower weight 2.0 and 300 candidates": {
+      "w1": {
+        "map": 0.03916,
+        "reference_map": 0.03887,
+        "diff": 0.00029,
+        "ci_low": 4e-05,
+        "ci_high": 0.00056
+      },
+      "w2": {
+        "map": 0.03965,
+        "reference_map": 0.03947,
+        "diff": 0.00018,
+        "ci_low": -0.0001,
+        "ci_high": 0.00044
+      }
+    },
+    "average of 3 rankers with different seeds": {
+      "w1": {
+        "map": 0.0389,
+        "reference_map": 0.03887,
+        "diff": 3e-05,
+        "ci_low": -0.00012,
+        "ci_high": 0.00019
+      },
+      "w2": {
+        "map": 0.03958,
+        "reference_map": 0.03947,
+        "diff": 0.00011,
+        "ci_low": -6e-05,
+        "ci_high": 0.00027
+      }
+    },
+    "average of 3 rankers plus the slow setting": {
+      "w1": {
+        "map": 0.03889,
+        "reference_map": 0.03887,
+        "diff": 2e-05,
+        "ci_low": -0.00014,
+        "ci_high": 0.00017
+      },
+      "w2": {
+        "map": 0.03968,
+        "reference_map": 0.03947,
+        "diff": 0.00021,
+        "ci_low": 3e-05,
+        "ci_high": 0.00038
+      }
+    }
+  }
+}

@@ -57,7 +57,12 @@ from a `Settings` dataclass so tests can point at a temp folder.
 - `twotower.py` user tower = pooled embeddings of recent purchases + age; item tower = id embedding + attribute
   embeddings; in-batch softmax with logQ correction. `train(con, settings, k, device) -> model`, saved to `artifacts/twotower_w{k}.pt`;
   `retrieve(model, con, settings, k, cids, topn) -> (cid, aid, score, rank)` by exact dot product. One model per cutoff.
-- `features.py` `add_features(con, settings, k, cands) -> DataFrame`; `FEATURES` list. SQL-first in DuckDB.
+  A training pair counts half as much for every 7 days before the cutoff (`pair_half_life_days`), so the model follows
+  current taste. `pair_scores(model, con, settings, k, pairs)` gives three ranking features for every candidate, whichever source
+  found it: how well it matches the customer, their newest item and their recent items.
+- `features.py` `add_features(con, settings, k, cands) -> DataFrame`; `FEATURES` list (77). SQL-first in DuckDB.
+  One `sql/feat_*.sql` file per group: customer, item and pair history, recent item and product trends, sales within the age group,
+  who buys the item, what is bought next after the customer's recent items, and what is bought on the same day.
 - `ranker.py` `train(...)`, `predict(...)`: LightGBM lambdarank, grouped by (week, customer); all positives plus sampled negatives in
   training, all candidates when scoring. Rows for customers whose candidates hold no positive are dropped from training only.
 - `pipeline.py` CLI: `python -m recsys.pipeline {build,retrieval,tune,final,report} [--sample]`. Each step is resumable and
@@ -70,3 +75,14 @@ from a `Settings` dataclass so tests can point at a temp folder.
 On w0 the full system beats popularity **and** buy-again on MAP@12 with the bootstrap 95% interval of the difference above zero.
 References: 0.021 for a well-known rule-based entry and 0.038 for first place on Kaggle's hidden week, which is a different week, so
 they are context and not a like-for-like comparison.
+
+## Version 2, and how it was accepted
+
+The test week had already been scored once when version 2 was built, so it could not be used to decide anything. The rule set
+beforehand: version 2 replaces version 1 only if it is better on **both** w1 and w2, with rankers trained on earlier weeks only.
+
+- w1: trained on w5 to w2, with the number of trees chosen on w1.
+- w2: trained on w5 to w3 with that same number of trees, so nothing was fitted to w2.
+- Each change is judged by a paired bootstrap over customers. Changes that were not clearly better on both weeks were left out.
+
+The outcome is in `reports/improvement.json`. The test week was then scored a second time, and the README says so.
