@@ -74,10 +74,13 @@ def test_buy_again_puts_own_items_first_then_popularity(con, settings, everyone)
     start = _before(settings, settings.buy_again_days)
     recent = tx[(tx["t_dat"] >= start) & (tx["t_dat"] < cutoff)]
     popular = _lists(popularity(con, settings, 1, [0]))[0]
+    now = tx[(tx["t_dat"] >= _before(settings, settings.popularity_days)) & (tx["t_dat"] < cutoff)]
+    sales = Counter(now["aid"])
     lists = _lists(buy_again(con, settings, 1, everyone))
     for cid in everyone[:150]:
         mine = recent[recent["cid"] == cid].groupby("aid")["t_dat"].agg(["max", "size"])
-        own = sorted(mine.index, key=lambda a: (-mine["max"][a].value, -mine["size"][a], a))[:12]
+        order = [(-mine["max"][a].value, -sales[a], -mine["size"][a], a) for a in mine.index]
+        own = [row[-1] for row in sorted(order)][:12]
         expected = (own + [a for a in popular if a not in own])[:12]
         assert lists[cid] == expected
 

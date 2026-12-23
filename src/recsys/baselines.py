@@ -34,16 +34,22 @@ _POPULAR = """
     QUALIFY pos <= $top
 """
 
-# Own items: latest purchase first, then most often bought.
+# Own items: latest purchase first. Items from the same day are ordered by what sells now.
 _OWN = """
     SELECT cid, aid,
-           row_number() OVER (PARTITION BY cid ORDER BY last_day DESC, n DESC, aid) AS pos
+           row_number() OVER (
+               PARTITION BY cid ORDER BY last_day DESC, coalesce(n_recent, 0) DESC, n DESC, aid
+           ) AS pos
     FROM (
         SELECT cid, aid, max(t_dat) AS last_day, count(*) AS n
         FROM tx SEMI JOIN target_cids USING (cid)
         WHERE t_dat >= $own_from AND t_dat < $cutoff
         GROUP BY cid, aid
     )
+    LEFT JOIN (
+        SELECT aid, count(*) AS n_recent
+        FROM tx WHERE t_dat >= $pop_from AND t_dat < $cutoff GROUP BY aid
+    ) USING (aid)
     QUALIFY pos <= $top
 """
 
