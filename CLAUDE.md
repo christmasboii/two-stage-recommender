@@ -7,7 +7,7 @@ Read `DESIGN.md` before changing code. It holds the time split and the module co
 - Never commit raw data, derived per-customer data, models or keys. The dataset is for non-commercial and academic use.
 - Only measured numbers go in the README. The test week (w0) is scored once, by `pipeline final`.
 - The GPU is shared with other projects. Check `nvidia-smi` and running Python processes first, and never stop another project's job.
-- Leave `C:\ML\aero-surrogate` and `C:\ML\ledgerlens` alone.
+- Other projects on this computer are off limits: read or change only this folder.
 
 ## Lessons
 
