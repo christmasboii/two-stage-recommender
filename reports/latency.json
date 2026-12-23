@@ -1,6 +1,6 @@
 {
   "customers": 59,
-  "median_ms": 497,
-  "p95_ms": 543,
+  "median_ms": 347,
+  "p95_ms": 422,
   "note": "called in Python, one at a time, without network time"
 }

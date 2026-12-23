@@ -120,8 +120,9 @@ The API and demo use the finished model:
 ```
 
 `GET /recommend/{customer_id}?k=12` returns the products and the sources that suggested each one. An
-unknown customer gets the week's popular products. One recommendation takes about 0.5 seconds
-(median of 59 customers on the same laptop, called in Python without network time, measured by
+unknown customer gets the week's popular products. One recommendation takes about 0.35 seconds
+(median of 59 customers on the same laptop while a training job was also running, called in Python
+without network time, measured by
 `python -m app.latency` and saved in [reports/latency.json](reports/latency.json)).
 
 ## Limits
@@ -134,7 +135,7 @@ unknown customer gets the week's popular products. One recommendation takes abou
   weaker evidence than a fresh one.
 - **It was tested in one September.** Other seasons were not tried.
 - **It predicts purchases, not the effect of recommending.** That needs a live A/B test.
-- **It is not a live service.** Half a second per request is slow because features are computed on
+- **It is not a live service.** A third of a second per request is slow because features are computed on
   demand. A real system would precompute them.
 - The data's Kaggle competition was scored on a different, hidden week, so these numbers cannot be
   compared directly with its leaderboard.
