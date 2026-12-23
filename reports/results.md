@@ -4,39 +4,48 @@
 
 Purchases from 2020-09-16 to 2020-09-22 by 68,984 customers (63,412 with earlier purchases, 5,572 without). Rankers were refitted on w5, w4, w3, w2, w1.
 
+**The test week was opened 2 times. These scores are from run 2, so they are not a clean single test.**
+
+MAP@12 of every finished scoring:
+
+| Run | Date | Full system | Hand-made rules | Buy again |
+|---|---|---|---|---|
+| 1 | 2026-12-23 | 0.03986 | 0.02843 | 0.02544 |
+| 2 | 2026-12-23 | 0.04137 | 0.02937 | 0.02647 |
+
 | Method | MAP@12 | Recall@12 | Coverage | MAP@12 warm | MAP@12 cold |
 |---|---|---|---|---|---|
 | Popularity | 0.00710 | 0.0250 | 0.000 | 0.00714 | 0.00673 |
-| Two-tower only | 0.02199 | 0.0509 | 0.116 | 0.02338 | 0.00617 |
-| Buy again | 0.02544 | 0.0527 | 0.214 | 0.02708 | 0.00673 |
-| Retrieval only (blend order) | 0.02760 | 0.0647 | 0.391 | 0.02926 | 0.00865 |
-| Hand-made rules | 0.02843 | 0.0617 | 0.176 | 0.03019 | 0.00839 |
-| Ranker, no two-tower candidates | 0.03787 | 0.0816 | 0.124 | 0.04041 | 0.00896 |
-| Ranker, with two-tower candidates | 0.03986 | 0.0861 | 0.117 | 0.04256 | 0.00913 |
+| Two-tower only | 0.02377 | 0.0575 | 0.101 | 0.02509 | 0.00882 |
+| Buy again | 0.02647 | 0.0528 | 0.209 | 0.02820 | 0.00673 |
+| Retrieval only (blend order) | 0.02896 | 0.0683 | 0.383 | 0.03066 | 0.00964 |
+| Hand-made rules | 0.02937 | 0.0617 | 0.173 | 0.03121 | 0.00839 |
+| Ranker, no two-tower candidates | 0.03964 | 0.0851 | 0.124 | 0.04217 | 0.01087 |
+| Ranker, with two-tower candidates | 0.04137 | 0.0893 | 0.121 | 0.04405 | 0.01091 |
 
 Full system (Ranker, with two-tower candidates) minus each other method, paired bootstrap over customers:
 
 | Compared with | MAP@12 difference | 95% interval |
 |---|---|---|
-| Popularity | +0.03275 | [+0.03163, +0.03378] |
-| Buy again | +0.01442 | [+0.01363, +0.01515] |
-| Hand-made rules | +0.01142 | [+0.01063, +0.01214] |
-| Ranker, no two-tower candidates | +0.00199 | [+0.00155, +0.00239] |
-| Retrieval only (blend order) | +0.01226 | [+0.01155, +0.01296] |
-| Two-tower only | +0.01787 | [+0.01703, +0.01868] |
+| Popularity | +0.03427 | [+0.03313, +0.03537] |
+| Buy again | +0.01490 | [+0.01413, +0.01566] |
+| Hand-made rules | +0.01201 | [+0.01127, +0.01269] |
+| Ranker, no two-tower candidates | +0.00173 | [+0.00137, +0.00218] |
+| Retrieval only (blend order) | +0.01241 | [+0.01178, +0.01312] |
+| Two-tower only | +0.01760 | [+0.01675, +0.01855] |
 
 Pass mark (beats popularity and buy-again, both intervals above zero): **met**.
 
-Candidate recall: no twotower 0.2211, twotower 0.2353.
+Candidate recall: no twotower 0.2211, twotower 0.2490.
 
 | Step | Seconds |
 |---|---|
-| frames | 0.4 |
-| train_rankers | 560.7 |
-| predict_baselines | 24.2 |
-| predict_no_twotower | 253.1 |
-| predict_twotower | 400.5 |
-| score | 23.5 |
+| frames | 0.5 |
+| train_rankers | 1162.9 |
+| predict_baselines | 21.8 |
+| predict_no_twotower | 1303.2 |
+| predict_twotower | 1535.1 |
+| score | 11.7 |
 
 ## Validation week (w1)
 
@@ -45,45 +54,43 @@ Purchases from 2020-09-09 to 2020-09-15, rankers trained on w5, w4, w3, w2. Ever
 | Method | MAP@12 | Recall@12 | Coverage | MAP@12 warm | MAP@12 cold |
 |---|---|---|---|---|---|
 | Popularity | 0.00700 | 0.0223 | 0.000 | 0.00704 | 0.00640 |
-| Two-tower only | 0.02063 | 0.0474 | 0.118 | 0.02183 | 0.00588 |
-| Buy again | 0.02512 | 0.0496 | 0.220 | 0.02664 | 0.00640 |
-| Retrieval only (blend order) | 0.02669 | 0.0626 | 0.389 | 0.02812 | 0.00907 |
-| Hand-made rules | 0.02749 | 0.0588 | 0.182 | 0.02908 | 0.00795 |
-| Ranker, no two-tower candidates | 0.03703 | 0.0780 | 0.128 | 0.03924 | 0.00969 |
-| Ranker, with two-tower candidates | 0.03804 | 0.0806 | 0.121 | 0.04032 | 0.00991 |
+| Two-tower only | 0.02188 | 0.0532 | 0.103 | 0.02276 | 0.01096 |
+| Buy again | 0.02608 | 0.0497 | 0.214 | 0.02768 | 0.00640 |
+| Retrieval only (blend order) | 0.02773 | 0.0651 | 0.384 | 0.02918 | 0.00978 |
+| Hand-made rules | 0.02831 | 0.0588 | 0.178 | 0.02996 | 0.00795 |
+| Ranker, no two-tower candidates | 0.03830 | 0.0805 | 0.126 | 0.04059 | 0.01011 |
+| Ranker, with two-tower candidates | 0.03888 | 0.0837 | 0.123 | 0.04113 | 0.01107 |
 
-Picked: Ranker, with two-tower candidates, `slow` parameters, 895 trees, popularity over 14 days, buy-again over 56 days. Rules: copurchase days 56, rules max pairs 8, buy again days 28, popularity days 14.
+Picked: Ranker, with two-tower candidates, `sparse` parameters, 792 trees, popularity over 14 days, buy-again over 56 days. Rules: copurchase days 56, rules max pairs 8, buy again days 28, popularity days 14.
 
 Candidate recall by source: the share of a customer's purchases found, at any rank, averaged over customers. It is measured after the cap on candidates per customer, so a source is not credited with items that the cap removed.
 
 | Source | no twotower | twotower |
 |---|---|---|
-| all | 0.2056 | 0.2178 |
+| all | 0.2056 | 0.2333 |
 | own | 0.0455 | 0.0455 |
 | copurchase | 0.0666 | 0.0661 |
-| pop | 0.0914 | 0.0849 |
-| agepop | 0.1104 | 0.0984 |
+| pop | 0.0914 | 0.0878 |
+| agepop | 0.1104 | 0.1025 |
 | product | 0.0371 | 0.0371 |
-| twotower | not used | 0.1491 |
+| twotower | not used | 0.1767 |
 
 Ranker trials:
 
 | Candidates | Name | Trees | MAP@12 |
 |---|---|---|---|
-| no twotower | default | 284 | 0.03682 |
-| no twotower | small_trees | 315 | 0.03661 |
-| no twotower | large_trees | 195 | 0.03699 |
-| no twotower | slow | 604 | 0.03703 |
-| twotower | default | 345 | 0.03792 |
-| twotower | small_trees | 491 | 0.03762 |
-| twotower | large_trees | 181 | 0.03796 |
-| twotower | slow | 895 | 0.03804 |
+| no twotower | default | 484 | 0.03803 |
+| no twotower | slow | 677 | 0.03830 |
+| no twotower | sparse | 677 | 0.03817 |
+| twotower | default | 344 | 0.03849 |
+| twotower | slow | 539 | 0.03881 |
+| twotower | sparse | 792 | 0.03888 |
 
-Two-tower minus no two-tower: +0.00102 MAP@12, 95% interval [+0.00067, +0.00138].
+Two-tower minus no two-tower: +0.00058 MAP@12, 95% interval [+0.00020, +0.00094].
 
 | Step | Seconds |
 |---|---|
-| frames | 720.6 |
-| baselines | 698.6 |
-| retrieval_only | 33.0 |
-| rankers | 1669.9 |
+| frames | 1938.2 |
+| baselines | 300.4 |
+| retrieval_only | 24.8 |
+| rankers | 11449.5 |
