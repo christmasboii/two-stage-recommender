@@ -203,16 +203,23 @@ def test_crash_after_opening_week_0_uses_it_up(before_final, monkeypatch):
     assert pipeline.step_final(settings, options(force=True))["run"] == 2
     text = pipeline.step_report(settings, options()).read_text(encoding="utf-8")
     assert "opened 2 times" in text and "from run 2" in text
+    assert "every finished scoring" not in text  # the first run never finished
 
-    # A forced third run that crashes still counts, although final.json is from run 2.
+    # A repeat that finishes keeps the earlier score in view.
+    assert pipeline.step_final(settings, options(force=True))["run"] == 3
+    text = pipeline.step_report(settings, options()).read_text(encoding="utf-8")
+    table = text.split("MAP@12 of every finished scoring:")[1]
+    assert "| 2 | 20" in table and "| 3 | 20" in table
+
+    # A forced fourth run that crashes still counts, although final.json is from run 3.
     with monkeypatch.context() as patch:
         patch.setattr(evaluate, "truth", crash_on_week_0_again(real))
         with pytest.raises(OSError, match="simulated"):
             pipeline.step_final(settings, options(force=True))
-    assert load(settings, "final.json")["run"] == 2
-    assert load(settings, "final_run2.json")["run"] == 2
+    assert load(settings, "final.json")["run"] == 3
+    assert load(settings, "final_run3.json")["run"] == 3
     text = pipeline.step_report(settings, options()).read_text(encoding="utf-8")
-    assert "opened 3 times" in text and "from run 2" in text
+    assert "opened 4 times" in text and "from run 3" in text
 
 
 def crash_on_week_0_again(real):

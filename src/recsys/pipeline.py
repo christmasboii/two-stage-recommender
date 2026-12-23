@@ -837,7 +837,7 @@ def _tuning_section(t: dict) -> list[str]:
     return [*lines, *_timing_table(t["timings_seconds"])]
 
 
-def _final_section(f: dict, opened: int) -> list[str]:
+def _final_section(f: dict, opened: int, earlier: Sequence[dict] = ()) -> list[str]:
     full = f["methods"][f["full_system"]]
     verdict = "met" if f["passed"] else "NOT met"
     lines = [
@@ -855,6 +855,15 @@ def _final_section(f: dict, opened: int) -> list[str]:
             "they are not a clean single test.**",
             "",
         ]
+    if earlier:
+        rows = []
+        for old in (*earlier, f):
+            methods = old["methods"]
+            names = (old["full_system"], "rules", "buy_again")
+            scores = [_num(methods[name]["map"], 5) for name in names]
+            rows.append([str(old.get("run", 1)), old["created"][:10], *scores])
+        head = ["Run", "Date", "Full system", "Hand-made rules", "Buy again"]
+        lines += ["MAP@12 of every finished scoring:", "", *_table(head, rows)]
     lines += _method_table(f["methods"])
     rows = [
         [NAMES.get(name, name), f"{d['diff']:+.5f}", f"[{d['ci_low']:+.5f}, {d['ci_high']:+.5f}]"]
@@ -886,7 +895,9 @@ def step_report(settings: Settings, opts: Options) -> Path:
         lines += [f"> **{SYNTHETIC_NOTE}**", ""]
     opened = times_opened(settings)
     if final:
-        lines += _final_section(final, opened)
+        copies = (read_json(p) for p in settings.reports_dir.glob("final_run*.json"))
+        earlier = sorted((c for c in copies if c), key=lambda c: c.get("run", 1))
+        lines += _final_section(final, opened, earlier)
     elif opened:
         lines += [
             f"**The test week was opened {opened} time(s), but no run finished scoring it.**",
