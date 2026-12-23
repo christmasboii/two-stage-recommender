@@ -25,6 +25,9 @@ purchases.
 - The gain over buy-again is +0.0149 MAP@12, with a 95% interval of 0.0141 to 0.0157 (paired
   bootstrap over customers).
 - The learned retrieval model adds +0.0017 (0.0014 to 0.0022): real, but small next to the ranker.
+- Rebuilding from a fresh clone, with the settings already chosen, gave 0.0415
+  ([reports/reproduction.json](reports/reproduction.json)). The retrieval model trains slightly
+  differently each time on a GPU, and the intervals above do not include that.
 - Every table and interval is in [reports/results.md](reports/results.md), written by the code from
   `reports/*.json`.
 
@@ -74,7 +77,7 @@ purchases before the week
 | 12 Aug to 8 Sep 2020 | training the ranker |
 | 9 to 15 Sep | every tuning choice |
 | 2 to 8 Sep | second check of version 2, with rankers trained on earlier weeks only |
-| **16 to 22 Sep** | **scored once per version, each time after its settings were committed** |
+| **16 to 22 Sep** | **scored for each version only after its settings were committed** |
 
 - Everything used to predict a week reads only purchases from before that week. Tests add later
   purchases and require identical output, and also change a purchase from the day before and require
@@ -131,8 +134,8 @@ without network time, measured by
   against 0.0067 for popularity.
 - **It favours a narrow range.** The top 12 lists cover 12% of all products, against 21% for
   buy-again.
-- **The final week was used twice.** Version 2 was chosen without it, but a week scored more than once is
-  weaker evidence than a fresh one.
+- **The final week was scored more than once:** once for each version, plus a rebuild check of each.
+  Version 2 was chosen without it, but this is weaker evidence than a fresh week.
 - **It was tested in one September.** Other seasons were not tried.
 - **It predicts purchases, not the effect of recommending.** That needs a live A/B test.
 - **It is not a live service.** A third of a second per request is slow because features are computed on
