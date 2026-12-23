@@ -1,6 +1,42 @@
 # Results
 
-The test week has not been scored yet.
+## Test week (w0)
+
+Purchases from 2020-09-16 to 2020-09-22 by 68,984 customers (63,412 with earlier purchases, 5,572 without). Rankers were refitted on w5, w4, w3, w2, w1.
+
+| Method | MAP@12 | Recall@12 | Coverage | MAP@12 warm | MAP@12 cold |
+|---|---|---|---|---|---|
+| Popularity | 0.00710 | 0.0250 | 0.000 | 0.00714 | 0.00673 |
+| Two-tower only | 0.02199 | 0.0509 | 0.116 | 0.02338 | 0.00617 |
+| Buy again | 0.02544 | 0.0527 | 0.214 | 0.02708 | 0.00673 |
+| Retrieval only (blend order) | 0.02760 | 0.0647 | 0.391 | 0.02926 | 0.00865 |
+| Hand-made rules | 0.02843 | 0.0617 | 0.176 | 0.03019 | 0.00839 |
+| Ranker, no two-tower candidates | 0.03787 | 0.0816 | 0.124 | 0.04041 | 0.00896 |
+| Ranker, with two-tower candidates | 0.03986 | 0.0861 | 0.117 | 0.04256 | 0.00913 |
+
+Full system (Ranker, with two-tower candidates) minus each other method, paired bootstrap over customers:
+
+| Compared with | MAP@12 difference | 95% interval |
+|---|---|---|
+| Popularity | +0.03275 | [+0.03163, +0.03378] |
+| Buy again | +0.01442 | [+0.01363, +0.01515] |
+| Hand-made rules | +0.01142 | [+0.01063, +0.01214] |
+| Ranker, no two-tower candidates | +0.00199 | [+0.00155, +0.00239] |
+| Retrieval only (blend order) | +0.01226 | [+0.01155, +0.01296] |
+| Two-tower only | +0.01787 | [+0.01703, +0.01868] |
+
+Pass mark (beats popularity and buy-again, both intervals above zero): **met**.
+
+Candidate recall: no twotower 0.2211, twotower 0.2353.
+
+| Step | Seconds |
+|---|---|
+| frames | 0.4 |
+| train_rankers | 560.7 |
+| predict_baselines | 24.2 |
+| predict_no_twotower | 253.1 |
+| predict_twotower | 400.5 |
+| score | 23.5 |
 
 ## Validation week (w1)
 
