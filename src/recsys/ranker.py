@@ -52,7 +52,7 @@ class Ranker:
         folder.mkdir(parents=True, exist_ok=True)
         # The text goes through Python because LightGBM's own writer fails on some Windows paths.
         text = self.booster.model_to_string(num_iteration=self.rounds)
-        (folder / "model.txt").write_text(text, encoding="utf-8")
+        (folder / "model.txt").write_text(text, encoding="utf-8", newline="\n")
         meta = {"features": self.features, "rounds": self.rounds}
         (folder / "features.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 

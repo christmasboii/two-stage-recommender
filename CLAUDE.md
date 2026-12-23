@@ -21,3 +21,5 @@ Mistakes found while building, and the fix for each.
 - Parallel agents share one scratchpad. Two builders both used `scale\` and one deleted it under the other. Use a uniquely named subfolder.
 - Scored-once guard: it was first written after scoring, so a crash in between would have left the test week scored with no record. `final` now writes `reports/test_week_opened.json` before it reads the test week.
 - Cache keys: the frame cache first covered SQL files but not the queries inside Python modules, so a code edit would have silently reused old frames. The keys now include the source of those modules.
+- LightGBM model files: `write_text` on Windows turned `\n` into `\r\n`, and `lgb.Booster(model_file=...)` then rejects the file. Our own loader was not affected. Save with `newline="\n"`.
+- Loss scale: the two-tower loss includes the logQ correction, so random guessing scores about 9.4 and not ln(4096) = 8.3. Judge the model by recall, not by the loss.
