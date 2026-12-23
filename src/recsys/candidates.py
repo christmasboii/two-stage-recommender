@@ -8,8 +8,8 @@ Which candidates survive the cap
 --------------------------------
 Each candidate gets a weighted reciprocal-rank blend, ``sum of w / (blend_c + rank)`` over sources,
 and the ``settings.n_candidates`` highest are kept (ties: lower ``aid``). An article from several
-sources rises, and the weights (`CandidateParams.weights`) set the priority: own purchases first,
-then co-purchase and two-tower, then same product and age-group popularity, then popularity.
+sources rises, and the weights (`CandidateParams.weights`) set the priority: two-tower first,
+then own purchases, co-purchase, same product and age-group popularity, and popularity last.
 Rows come back ordered by ``cid`` and then by that blend.
 """
 
@@ -43,7 +43,7 @@ def _default_weights() -> dict[str, float]:
     return {
         "own": 1.5,
         "copurchase": 0.8,
-        "twotower": 0.8,
+        "twotower": 2.0,
         "product": 0.6,
         "agepop": 0.6,
         "pop": 0.4,

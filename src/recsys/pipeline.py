@@ -64,8 +64,6 @@ RULES_GRID: dict[str, tuple[int, ...]] = {
 }
 GRID: dict[str, dict] = {
     "default": {},
-    "small_trees": {"num_leaves": 31},
-    "large_trees": {"num_leaves": 127, "min_data_in_leaf": 200},
     "slow": {"learning_rate": 0.03, "feature_fraction": 0.6},
     "sparse": {"learning_rate": 0.03, "feature_fraction": 0.3},
 }
