@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+import shutil
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -106,3 +109,33 @@ def test_starts_without_a_model(tmp_path, monkeypatch):
     with TestClient(app) as empty:
         assert empty.get("/health").json()["status"] == "not_ready"
         assert empty.get("/recommend/nobody").status_code == 503
+
+
+@pytest.mark.parametrize("name", ["serving.json", "ranker_final/no_twotower/model.txt"])
+def test_damaged_files_are_reported_not_fatal(served, tmp_path, monkeypatch, name):
+    root = tmp_path / "copy"
+    shutil.copytree(served.root / "artifacts", root / "artifacts")
+    (root / "data").mkdir()
+    (root / "data" / "recsys.duckdb").write_bytes(b"not a database")
+    (root / "artifacts" / name).write_text("{broken", encoding="utf-8")
+    monkeypatch.setenv("RECSYS_ROOT", str(root))
+    with TestClient(app) as broken:
+        health = broken.get("/health").json()
+        assert health["status"] == "not_ready" and health["detail"]
+        assert broken.get("/recommend/nobody").status_code == 503
+
+
+def test_two_tower_file_must_match_its_note(served, tmp_path, monkeypatch):
+    root = tmp_path / "copy"
+    shutil.copytree(served.root / "artifacts", root / "artifacts")
+    (root / "data").mkdir()
+    (root / "data" / "recsys.duckdb").touch()
+    folder = root / "artifacts"
+    serving = json.loads((folder / "serving.json").read_text(encoding="utf-8"))
+    pipeline.write_json(folder / "serving.json", {**serving, "variant": "twotower"})
+    shutil.copytree(folder / "ranker_final" / "no_twotower", folder / "ranker_final" / "twotower")
+    (folder / "twotower_w0.pt").write_bytes(b"swapped")
+    pipeline.write_json(folder / "twotower_w0.json", {"checkpoint": "another"})
+    monkeypatch.setenv("RECSYS_ROOT", str(root))
+    with TestClient(app) as broken:
+        assert "not the file in its note" in broken.get("/health").json()["detail"]

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from dataclasses import replace
 
 import pandas as pd
+import pyarrow as pa
 import pytest
 
 from recsys import data, evaluate, pipeline
@@ -310,6 +312,51 @@ def test_bad_raw_data_gives_one_line_and_exit_2(tmp_path, monkeypatch, capsys, p
     assert error.startswith("error: ") and error.count("\n") == 1
     assert ("customers.csv" if problem == "missing file" else "tx_null_ids") in error
     assert saved.read_text() == '{"ok": false}'
+
+
+@pytest.mark.parametrize("name", ["tuning.json", "test_week_opened.json", "final.json"])
+def test_damaged_report_gives_one_line_and_exit_2(before_final, monkeypatch, capsys, name):
+    monkeypatch.setattr(Settings, "default", classmethod(lambda cls: before_final))
+    (before_final.reports_dir / name).write_text("{broken", encoding="utf-8")
+    assert pipeline.main(["final"]) == 2  # a damaged record must not allow another scoring
+    error = capsys.readouterr().err
+    assert name in error and "damaged" in error and error.count("\n") == 1
+
+
+def test_tuning_without_settings_is_refused(before_final):
+    pipeline.write_json(before_final.reports_dir / "tuning.json", {"data": "x"})
+    with pytest.raises(PipelineError, match="no methods, selected"):
+        pipeline.step_final(before_final, options())
+
+
+def test_damaged_table_gives_one_line_and_exit_2(before_final, monkeypatch, capsys):
+    monkeypatch.setattr(Settings, "default", classmethod(lambda cls: before_final))
+
+    def damaged(*args):
+        raise pa.ArrowInvalid("Parquet magic bytes not found")
+
+    monkeypatch.setattr(pipeline, "step_tune", damaged)
+    assert pipeline.main(["tune"]) == 2
+    assert "saved table is damaged" in capsys.readouterr().err
+
+
+def test_build_notices_an_edit_of_the_same_size_and_a_bad_zip(finished, tmp_path):
+    settings, _ = finished
+    raw = tmp_path / "raw"
+    shutil.copytree(settings.raw_dir, raw)
+    own = replace(
+        settings, raw_dir=raw, reports_dir=tmp_path / "reports", db_path=tmp_path / "db.duckdb"
+    )
+    first = data.build(own)
+    assert data._finished_report(own) == first
+    articles = raw / "articles.csv"
+    text = articles.read_bytes()
+    articles.write_bytes(text)
+    os.utime(articles, ns=(1, 1))
+    assert data._finished_report(own) is None
+    articles.rename(raw / "articles.csv.zip")
+    with pytest.raises(data.DataCheckError, match="download it again"):
+        data.build(own, force=True)
 
 
 @pytest.mark.parametrize("bad", [["--device", "cud"], ["--weeks", "9"], ["--weeks", "-1"]])

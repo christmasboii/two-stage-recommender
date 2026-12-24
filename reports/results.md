@@ -47,6 +47,8 @@ Candidate recall: no twotower 0.2211, twotower 0.2490.
 | predict_twotower | 1535.1 |
 | score | 11.7 |
 
+A rebuild in a separate copy also scored this week: 0.04149 for the full system (`reproduction.json`). It is not counted in the runs above.
+
 ## Validation week (w1)
 
 Purchases from 2020-09-09 to 2020-09-15, rankers trained on w5, w4, w3, w2. Every choice was made here, so these scores are slightly optimistic.
@@ -94,3 +96,22 @@ Two-tower minus no two-tower: +0.00058 MAP@12, 95% interval [+0.00020, +0.00094]
 | baselines | 300.4 |
 | retrieval_only | 24.8 |
 | rankers | 11449.5 |
+
+
+## Version 2 against version 1
+
+MAP@12 for all buyers of each week. w1 and w2 decided what was adopted: version 2 is compared with version 1, and each further change with version 2. The w0 row was measured afterwards, from the predictions of the two scorings, and decided nothing. Rankers train on the weeks before the scored one. The number of trees is chosen on w1 and reused unchanged for w2. Intervals: 95%, paired bootstrap over customers.
+
+| Change | Week | Before | After | Difference | 95% interval |
+|---|---|---|---|---|---|
+| version 2 against version 1 | w1 | 0.03790 | 0.03887 | +0.00097 | [+0.00057, +0.00136] |
+| version 2 against version 1 | w2 | 0.03813 | 0.03947 | +0.00134 | [+0.00095, +0.00173] |
+| version 2 against version 1 | w0 | 0.03986 | 0.04137 | +0.00152 | [+0.00110, +0.00198] |
+| two-tower weight 2.0 instead of 0.8 | w1 | 0.03887 | 0.03922 | +0.00035 | [+0.00011, +0.00059] |
+| two-tower weight 2.0 instead of 0.8 | w2 | 0.03947 | 0.03926 | -0.00021 | [-0.00052, +0.00006] |
+| two-tower weight 2.0 and 300 candidates | w1 | 0.03887 | 0.03916 | +0.00029 | [+0.00004, +0.00056] |
+| two-tower weight 2.0 and 300 candidates | w2 | 0.03947 | 0.03965 | +0.00018 | [-0.00010, +0.00044] |
+| average of 3 rankers with different seeds | w1 | 0.03887 | 0.03890 | +0.00003 | [-0.00012, +0.00019] |
+| average of 3 rankers with different seeds | w2 | 0.03947 | 0.03958 | +0.00011 | [-0.00006, +0.00027] |
+| average of 3 rankers plus the slow setting | w1 | 0.03887 | 0.03889 | +0.00002 | [-0.00014, +0.00017] |
+| average of 3 rankers plus the slow setting | w2 | 0.03947 | 0.03968 | +0.00021 | [+0.00003, +0.00038] |

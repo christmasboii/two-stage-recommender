@@ -9,6 +9,7 @@ what was measured. Nothing on or after that week's first day is used.
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from collections.abc import AsyncIterator
@@ -23,7 +24,7 @@ from pydantic import BaseModel
 from recsys import data
 from recsys.candidates import SOURCES
 from recsys.config import Settings
-from recsys.pipeline import TT, is_synthetic, read_json, week_frame
+from recsys.pipeline import TT, _file_hash, is_synthetic, read_json, week_frame
 from recsys.ranker import Ranker, top_k
 
 if TYPE_CHECKING:
@@ -63,6 +64,10 @@ class Recommender:
         if self.variant == TT:
             from recsys import twotower
 
+            path = twotower.checkpoint_path(settings, self.week)
+            note = read_json(path.with_suffix(".json")) or {}
+            if not path.exists() or note.get("checkpoint") != _file_hash(path):
+                raise NotReadyError(f"{path} is missing or is not the file in its note")
             self.tower = twotower.load(settings, self.week)
             _keep_item_vectors(self.tower)
         # One DuckDB connection runs one query at a time, and requests come from a thread pool.
@@ -175,6 +180,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.recommender = Recommender(settings_from_env())
     except NotReadyError as error:
         app.state.problem = str(error)
+    except Exception as error:  # a damaged file: stay up, and say why on /health
+        logging.getLogger(__name__).exception("the model could not be loaded")
+        app.state.problem = f"cannot load the database or model ({type(error).__name__})"
     yield
     if app.state.recommender is not None:
         app.state.recommender.close()

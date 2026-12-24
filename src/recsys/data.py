@@ -6,6 +6,7 @@ import csv
 import json
 import shutil
 import zipfile
+import zlib
 from pathlib import Path
 
 import duckdb
@@ -93,9 +94,13 @@ def ensure_csv(raw_dir: Path, name: str) -> Path:
     if not zip_path.exists():
         raise MissingDataError(f"neither {csv_path} nor {zip_path} exists")
     part = csv_path.with_suffix(".csv.part")  # renamed at the end, so a stop leaves no half file
-    with zipfile.ZipFile(zip_path) as archive:
-        with archive.open(f"{name}.csv") as src, part.open("wb") as dst:
-            shutil.copyfileobj(src, dst, 1 << 20)
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            with archive.open(f"{name}.csv") as src, part.open("wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+    except (zipfile.BadZipFile, zlib.error, EOFError, KeyError) as error:
+        part.unlink(missing_ok=True)
+        raise DataCheckError(f"cannot read {zip_path}, download it again: {error}") from error
     part.replace(csv_path)
     return csv_path
 
@@ -154,9 +159,11 @@ def _check(name: str, value: object, expected: object) -> dict:
     return {"name": name, "ok": value == expected, "value": value, "expected": expected}
 
 
-def _source_sizes(settings: Settings) -> dict[str, int]:
+def _source_files(settings: Settings) -> dict[str, list[int]]:
+    """Size and modification time of each CSV. Reading 3 GB again for a hash would be slow."""
     paths = {name: settings.raw_dir / f"{name}.csv" for name in SOURCES}
-    return {name: path.stat().st_size for name, path in paths.items() if path.exists()}
+    stats = {name: path.stat() for name, path in paths.items() if path.exists()}
+    return {name: [stat.st_size, stat.st_mtime_ns] for name, stat in stats.items()}
 
 
 def _finished_report(settings: Settings) -> dict | None:
@@ -164,10 +171,14 @@ def _finished_report(settings: Settings) -> dict | None:
     path = settings.reports_dir / "data_checks.json"
     if not path.exists() or not settings.db_path.exists():
         return None
-    report = json.loads(path.read_text(encoding="utf-8"))
-    if not report["ok"]:
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:  # damaged, so it proves nothing: build again
         return None
-    if any(report["source_bytes"].get(n) != size for n, size in _source_sizes(settings).items()):
+    if not report.get("ok"):
+        return None
+    before = report.get("source_files", {})
+    if any(before.get(name) != found for name, found in _source_files(settings).items()):
         return None
     with connect(settings) as con:
         present = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
@@ -278,7 +289,7 @@ def _build(settings: Settings, force: bool) -> dict:
         "ok": all(c["ok"] for c in checks),
         "checks": checks,
         "info": info,
-        "source_bytes": _source_sizes(settings),
+        "source_files": _source_files(settings),
     }
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     if not report["ok"]:

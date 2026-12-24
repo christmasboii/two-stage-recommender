@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING
 import duckdb
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 
 from recsys import baselines, candidates, data, evaluate, features, ranker
 from recsys.candidates import SOURCES, CandidateParams, generate
@@ -112,7 +113,24 @@ def write_json(path: Path, value: dict) -> None:
 
 
 def read_json(path: Path) -> dict | None:
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    """The saved object, or None when there is no file. A damaged file stops the step."""
+    if not path.exists():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise PipelineError(f"{path} is damaged ({error}): restore or remake it") from error
+    if not isinstance(value, dict):
+        raise PipelineError(f"{path} is damaged: restore or remake it")
+    return value
+
+
+def _read_tuning(settings: Settings) -> dict | None:
+    path = settings.reports_dir / "tuning.json"
+    tuning = read_json(path)
+    if tuning is not None and (missing := {"data", "selected", "methods"} - tuning.keys()):
+        raise PipelineError(f"{path} has no {', '.join(sorted(missing))}: run `tune` again")
+    return tuning
 
 
 def _write_parquet(frame: pd.DataFrame, path: Path) -> None:
@@ -638,7 +656,7 @@ def step_final(settings: Settings, opts: Options) -> dict:
             f"week 0 was already opened {scored} (see {settings.reports_dir}). It is the test "
             "week, so it is scored once. --force repeats it and records that it was repeated"
         )
-    tuning = read_json(settings.reports_dir / "tuning.json")
+    tuning = _read_tuning(settings)
     if tuning is None:
         raise PipelineError("no reports/tuning.json: run `tune` first")
     chosen = tuning["selected"]
@@ -894,9 +912,28 @@ def _final_section(f: dict, opened: int, earlier: Sequence[dict] = ()) -> list[s
     return [*lines, *_timing_table(f["timings_seconds"])]
 
 
+def _improvement_section(improvement: dict) -> list[str]:
+    """Version 2 against version 1 and the changes that were tried on top of it."""
+    rows = []
+    for name, weeks in {**improvement["accepted"], **improvement["not_adopted"]}.items():
+        for week, r in weeks.items():
+            interval = f"[{r['ci_low']:+.5f}, {r['ci_high']:+.5f}]"
+            scores = [_num(r["reference_map"], 5), _num(r["map"], 5)]
+            rows.append([name, week, *scores, f"{r['diff']:+.5f}", interval])
+    head = ["Change", "Week", "Before", "After", "Difference", "95% interval"]
+    return [
+        "",
+        "## Version 2 against version 1",
+        "",
+        improvement["design"],
+        "",
+        *_table(head, rows),
+    ]
+
+
 def step_report(settings: Settings, opts: Options) -> Path:
     """Render reports/results.md from the JSON files and nothing else."""
-    tuning = read_json(settings.reports_dir / "tuning.json")
+    tuning = _read_tuning(settings)
     final = read_json(settings.reports_dir / "final.json")
     if tuning is None and final is None:
         raise PipelineError("nothing to report: run `tune` or `final` first")
@@ -912,6 +949,13 @@ def step_report(settings: Settings, opts: Options) -> Path:
             key=lambda c: c.get("run", 1),
         )
         lines += _final_section(final, opened, earlier)
+        if again := read_json(settings.reports_dir / "reproduction.json"):
+            score = _num(again["methods"][again["full_system"]]["map"], 5)
+            lines += [
+                f"A rebuild in a separate copy also scored this week: {score} for the full system "
+                "(`reproduction.json`). It is not counted in the runs above.",
+                "",
+            ]
     elif opened:
         lines += [
             f"**The test week was opened {opened} time(s), but no run finished scoring it.**",
@@ -921,6 +965,8 @@ def step_report(settings: Settings, opts: Options) -> Path:
         lines += ["The test week has not been scored yet.", ""]
     if tuning:
         lines += _tuning_section(tuning)
+    if improvement := read_json(settings.reports_dir / "improvement.json"):
+        lines += _improvement_section(improvement)
     path = settings.reports_dir / "results.md"
     path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     opts.log(f"report: wrote {path}")
@@ -1041,6 +1087,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         run(step, settings, opts, args.weeks)
     except EXPECTED_ERRORS as error:
         print(f"error: {error}", file=sys.stderr)
+        return 2
+    except pa.ArrowInvalid as error:
+        reason = str(error).strip().splitlines()[0]
+        folders = f"{settings.artifacts_dir / 'frames'} and {settings.artifacts_dir / 'tune'}"
+        print(
+            f"error: a saved table is damaged ({reason}). Delete {folders}, then run it again",
+            file=sys.stderr,
+        )
         return 2
     return 0
 

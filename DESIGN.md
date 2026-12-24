@@ -78,8 +78,8 @@ they are context and not a like-for-like comparison.
 
 ## Version 2, and how it was accepted
 
-The test week had already been scored once when version 2 was built, so it could not be used to decide anything. The rule set
-beforehand: version 2 replaces version 1 only if it is better on **both** w1 and w2, with rankers trained on earlier weeks only.
+The test week had already been scored once when version 2 was built, so it could not be used to decide anything. The rule:
+version 2 replaces version 1 only if it is better on **both** w1 and w2, with rankers trained on earlier weeks only.
 
 - w1: trained on w5 to w2, with the number of trees chosen on w1.
 - w2: trained on w5 to w3 with that same number of trees, so no ranker choice was fitted to w2.
@@ -87,4 +87,5 @@ beforehand: version 2 replaces version 1 only if it is better on **both** w1 and
 - Version 2 is judged as one bundle (newer purchases weigh more, 30 more features, a sparser ranker) by a paired bootstrap over
   customers. Further changes on top of it that were not clearly better on both weeks were left out.
 
-The outcome is in `reports/improvement.json`. The test week is then scored a second time, and the README says so.
+The outcome is in `reports/improvement.json`, and `experiments/compare_versions.py` does the comparison (a tidied form of the
+script that made those numbers). The test week is then scored a second time, and the README says so.

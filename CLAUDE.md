@@ -29,3 +29,5 @@ Mistakes found while building, and the fix for each.
 - Stale tuning: `final` accepted a `tuning.json` made by older code and could have spent a look at the test week on the wrong settings. `tune` now stores a key of the method's code and `final` compares it.
 - Counts in text: a commit message said 38 new features and the code had 30. Take counts from the code.
 - Repeated scoring: `final_run<n>.json` is copied before the test week opens, so after a crash it equals `final.json`. Remove duplicates by run number.
+- Freeze proof: the settings commit was only pushed after the second scoring, so GitHub's time cannot prove the order. Push the frozen settings before opening the test week.
+- API start: only a missing model was handled, and a damaged one crashed the server. Any load failure now shows on `/health`, and the two-tower file must match its note.

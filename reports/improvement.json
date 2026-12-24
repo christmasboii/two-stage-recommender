@@ -1,6 +1,6 @@
 {
-  "metric": "MAP@12 on earlier weeks, all buyers of the week. The test week (w0) is not used here.",
-  "design": "Rankers train on the weeks before the scored one. The number of trees is chosen on w1 and reused unchanged for w2. Intervals: 95%, paired bootstrap over customers.",
+  "metric": "MAP@12 on earlier weeks, all buyers of the week. ",
+  "design": "MAP@12 for all buyers of each week. w1 and w2 decided what was adopted: version 2 is compared with version 1, and each further change with version 2. The w0 row was measured afterwards, from the predictions of the two scorings, and decided nothing. Rankers train on the weeks before the scored one. The number of trees is chosen on w1 and reused unchanged for w2. Intervals: 95%, paired bootstrap over customers.",
   "accepted": {
     "version 2 against version 1": {
       "w1": {
@@ -16,10 +16,17 @@
         "diff": 0.00134,
         "ci_low": 0.00095,
         "ci_high": 0.00173
+      },
+      "w0": {
+        "map": 0.04137,
+        "reference_map": 0.03986,
+        "diff": 0.00152,
+        "ci_low": 0.0011,
+        "ci_high": 0.00198
       }
     }
   },
-  "not_adopted (against version 2)": {
+  "not_adopted": {
     "two-tower weight 2.0 instead of 0.8": {
       "w1": {
         "map": 0.03922,

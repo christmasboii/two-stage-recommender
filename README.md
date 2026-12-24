@@ -43,10 +43,12 @@ scored again:
 | 2 to 8 Sep | 0.0381 | 0.0395 | 0.0010 to 0.0017 |
 | 16 to 22 Sep (final week) | 0.0399 | 0.0414 | 0.0011 to 0.0020 |
 
-- How fast old purchases lose weight was picked on the two earlier weeks before 9 September, so the
-  2 to 8 September row is not fully independent.
+- The first two rows are not fully independent. The features and ranker settings were chosen on 9 to
+  15 September, and how fast old purchases lose weight was picked partly on 2 to 8 September. About 45
+  smaller trials on earlier weeks led to version 2.
 - Four further changes, such as 300 candidates or averaging several rankers, were not clearly better on
-  both earlier weeks and were left out ([reports/improvement.json](reports/improvement.json)).
+  both earlier weeks and were left out. The comparison code is
+  [experiments/compare_versions.py](experiments/compare_versions.py).
 - The buy-again and hand-made baselines are also stronger than in version 1. A review of version 1
   found, on the final week, that ordering same-day purchases by recent sales helps them, so they now do that.
 
@@ -134,7 +136,7 @@ without network time, measured by
   against 0.0067 for popularity.
 - **It favours a narrow range.** The top 12 lists cover 12% of all products, against 21% for
   buy-again.
-- **The final week was scored more than once:** once for each version, plus a rebuild check of each.
+- **The final week was scored four times:** once for each version, plus a rebuild check of each.
   Version 2 was chosen without it, but this is weaker evidence than a fresh week.
 - **It was tested in one September.** Other seasons were not tried.
 - **It predicts purchases, not the effect of recommending.** That needs a live A/B test.
