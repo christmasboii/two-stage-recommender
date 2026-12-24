@@ -130,6 +130,10 @@ def _read_tuning(settings: Settings) -> dict | None:
     tuning = read_json(path)
     if tuning is not None and (missing := {"data", "selected", "methods"} - tuning.keys()):
         raise PipelineError(f"{path} has no {', '.join(sorted(missing))}: run `tune` again")
+    needed = {"popularity_days", "buy_again_days", "rules", "variant", "rankers", "negatives"}
+    if tuning is not None and (missing := {*needed, "n_candidates"} - {*tuning["selected"]}):
+        names = ", ".join(sorted(missing))
+        raise PipelineError(f"{path} has no selected {names}: run `tune` again")
     return tuning
 
 
@@ -643,7 +647,7 @@ def _opened_path(settings: Settings) -> Path:
 def times_opened(settings: Settings) -> int:
     """How often week 0's purchases were read, runs that crashed afterwards included."""
     notes = (read_json(_opened_path(settings)), read_json(settings.reports_dir / "final.json"))
-    return max(note.get("run", 1) if note else 0 for note in notes)
+    return max(0 if note is None else note.get("run", 1) for note in notes)
 
 
 def step_final(settings: Settings, opts: Options) -> dict:
@@ -1088,11 +1092,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except EXPECTED_ERRORS as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    except pa.ArrowInvalid as error:
-        reason = str(error).strip().splitlines()[0]
-        folders = f"{settings.artifacts_dir / 'frames'} and {settings.artifacts_dir / 'tune'}"
+    except (pa.ArrowException, duckdb.IOException, duckdb.InvalidInputException, OSError) as error:
+        reason = (str(error).strip() or type(error).__name__).splitlines()[0]
         print(
-            f"error: a saved table is damaged ({reason}). Delete {folders}, then run it again",
+            f"error: a file could not be used ({reason}). If a saved table is damaged, delete "
+            f"frames, tune and copurchase_*.parquet in {settings.artifacts_dir} and run it again",
             file=sys.stderr,
         )
         return 2

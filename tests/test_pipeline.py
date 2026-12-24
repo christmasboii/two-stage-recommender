@@ -327,6 +327,11 @@ def test_tuning_without_settings_is_refused(before_final):
     pipeline.write_json(before_final.reports_dir / "tuning.json", {"data": "x"})
     with pytest.raises(PipelineError, match="no methods, selected"):
         pipeline.step_final(before_final, options())
+    empty = {"data": "x", "methods": {}, "selected": {}}
+    pipeline.write_json(before_final.reports_dir / "tuning.json", empty)
+    for step in (pipeline.step_final, pipeline.step_report):
+        with pytest.raises(PipelineError, match="no selected"):
+            step(before_final, options())
 
 
 def test_damaged_table_gives_one_line_and_exit_2(before_final, monkeypatch, capsys):
@@ -338,6 +343,12 @@ def test_damaged_table_gives_one_line_and_exit_2(before_final, monkeypatch, caps
     monkeypatch.setattr(pipeline, "step_tune", damaged)
     assert pipeline.main(["tune"]) == 2
     assert "saved table is damaged" in capsys.readouterr().err
+
+
+def test_an_empty_record_still_counts_as_an_opened_week(before_final):
+    pipeline.write_json(before_final.reports_dir / "final.json", {})
+    with pytest.raises(PipelineError, match="already opened"):
+        pipeline.step_final(before_final, options())
 
 
 def test_build_notices_an_edit_of_the_same_size_and_a_bad_zip(finished, tmp_path):

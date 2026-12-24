@@ -175,7 +175,7 @@ def _finished_report(settings: Settings) -> dict | None:
         report = json.loads(path.read_text(encoding="utf-8"))
     except ValueError:  # damaged, so it proves nothing: build again
         return None
-    if not report.get("ok"):
+    if not isinstance(report, dict) or not report.get("ok"):
         return None
     before = report.get("source_files", {})
     if any(before.get(name) != found for name, found in _source_files(settings).items()):

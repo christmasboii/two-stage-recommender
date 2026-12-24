@@ -6,8 +6,11 @@ by early stopping and reused unchanged for w2. The test week (w0) is never read.
 Each version is scored by its own code, so run `score` once per checkout, with that checkout's `src`
 on PYTHONPATH and its database and two-tower checkpoints (weeks 1 to 5) in place:
 
-    python experiments/compare_versions.py score --root . --out ap_new
+    python experiments/compare_versions.py score --root . --out ap_new --ranker sparse
     python experiments/compare_versions.py compare ap_new ap_old
+
+The published comparison used `--ranker sparse` for version 2 and `--ranker slow` for version 1,
+which are the settings each version picked on w1. Frames go to their own folder, not the pipeline's.
 
 `score` writes one average-precision value per customer, `compare` a paired bootstrap of them.
 """
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
@@ -24,11 +28,18 @@ from recsys import evaluate, pipeline, ranker
 from recsys.config import Settings
 from recsys.metrics import paired_bootstrap
 
+RANKERS = {
+    "sparse": {"learning_rate": 0.03, "feature_fraction": 0.3},
+    "slow": {"learning_rate": 0.03, "feature_fraction": 0.6},
+}
+POPULARITY_DAYS = 14  # for filling short lists; both versions picked it on w1
 # Scored week -> training weeks, in the order they run.
 SPLITS = {1: (5, 4, 3, 2), 2: (5, 4, 3)}
 
 
 def score(settings: Settings, out: Path, params: dict, opts: pipeline.Options) -> None:
+    settings = replace(settings, popularity_days=POPULARITY_DAYS)
+    pipeline._frames_dir = lambda s, variant, k: s.artifacts_dir / "compare" / variant / f"w{k}"
     variant = pipeline.TT if opts.twotower else pipeline.NO_TT
     names = pipeline.variant_features(variant)
     context = {}
@@ -81,14 +92,14 @@ def main() -> None:
     one = steps.add_parser("score")
     one.add_argument("--root", type=Path, default=Path("."))
     one.add_argument("--out", type=Path, required=True)
-    one.add_argument("--params", type=json.loads, default={})
+    one.add_argument("--ranker", choices=RANKERS, required=True)
     two = steps.add_parser("compare")
     two.add_argument("new", type=Path)
     two.add_argument("old", type=Path)
     args = parser.parse_args()
     if args.step == "score":
         opts = pipeline.Options(max_rounds=1500)
-        score(Settings(root=args.root.resolve()), args.out, args.params, opts)
+        score(Settings(root=args.root.resolve()), args.out, RANKERS[args.ranker], opts)
     else:
         print(json.dumps(compare(args.new, args.old), indent=2))
 
