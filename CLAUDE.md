@@ -31,3 +31,4 @@ Mistakes found while building, and the fix for each.
 - Repeated scoring: `final_run<n>.json` is copied before the test week opens, so after a crash it equals `final.json`. Remove duplicates by run number.
 - Freeze proof: the settings commit was only pushed after the second scoring, so GitHub's time cannot prove the order. Push the frozen settings before opening the test week.
 - API start: only a missing model was handled, and a damaged one crashed the server. Any load failure now shows on `/health`, and the two-tower file must match its note.
+- Tuning noise: a rerun with retrained retrieval models swapped the top two ranker settings (0.00001 apart) and moved the tree count from 792 to 766 for the winner. Do not read meaning into differences below about 0.0003 on one week.

@@ -28,6 +28,11 @@ purchases.
 - Rebuilding from a fresh clone, with the settings already chosen, gave 0.0415
   ([reports/reproduction.json](reports/reproduction.json)). The retrieval model trains slightly
   differently each time on a GPU, and the intervals above do not include that.
+- Repeating the tuning from a fresh clone, with retrained retrieval models, scored 0.0391 on 9 to 15
+  September against 0.0389 ([reports/tuning_rerun.json](reports/tuning_rerun.json)). The baselines
+  chose the same settings. The full system's two best ranker settings were tied within 0.0001 both
+  times and swapped places, and the best number of trees moved between about 540 and 790, so those
+  exact choices matter little. The published settings were not changed.
 - Every table and interval is in [reports/results.md](reports/results.md), written by the code from
   `reports/*.json`.
 
